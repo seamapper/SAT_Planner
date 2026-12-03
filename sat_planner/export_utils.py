@@ -40,10 +40,20 @@ def remove_export_file(path):
             pass
 
 
+def _signed_degrees(d):
+    """Whole degrees as text, carrying the sign even when they are 0.
+
+    int(-0.25) is 0, which would drop the sign of a point just west of
+    Greenwich or just south of the equator, so those are written as "-0".
+    """
+    deg = abs(int(d))
+    return f"-{deg}" if d < 0 else f"{deg}"
+
+
 def _deg_min(d):
     deg = int(d)
     min_val = (abs(d) - abs(deg)) * 60.0
-    return deg, min_val
+    return _signed_degrees(d), min_val
 
 
 def _deg_min_sec(d):
@@ -51,7 +61,7 @@ def _deg_min_sec(d):
     total_mins = (abs(d) - abs(deg)) * 60.0
     mins = int(total_mins)
     secs = (total_mins - mins) * 60.0
-    return deg, mins, secs
+    return _signed_degrees(d), mins, secs
 
 
 def write_ddd_csv(path, rows, *, newline='', encoding='utf-8'):

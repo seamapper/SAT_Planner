@@ -29,6 +29,8 @@ dependencies:
   - requests=2.34
   # Building the Windows/macOS app (build_exe.bat, build_app.sh)
   - pyinstaller=6.20
+  # Running the tests (python -m pytest)
+  - pytest=9.2
   - pip
   - pip:
       - colormaps==0.5.0  # optional extra colour maps for Shaded Relief

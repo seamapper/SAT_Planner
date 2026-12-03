@@ -10,6 +10,7 @@ from PyQt6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QLabel,
                              QPushButton, QSpinBox, QComboBox)
 
 from sat_planner.constants import GEOSPATIAL_LIBS_AVAILABLE, fiona, pyproj
+from sat_planner.utils_geo import degrees_sign
 
 
 # Match the common "UTM<zone><N|S>" tag in filenames, e.g. Survey_UTM18N.lnw,
@@ -149,7 +150,7 @@ class SurveyParsersMixin:
 
     def _dms_to_decimal_degrees(self, degrees, minutes, seconds, is_latitude=True):
         try:
-            sign = -1 if degrees < 0 else 1
+            sign = degrees_sign(degrees)
             abs_degrees = abs(degrees)
             decimal = abs_degrees + (minutes / 60.0) + (seconds / 3600.0)
             return sign * decimal
@@ -158,7 +159,7 @@ class SurveyParsersMixin:
 
     def _dmm_to_decimal_degrees(self, degrees, decimal_minutes):
         try:
-            sign = -1 if degrees < 0 else 1
+            sign = degrees_sign(degrees)
             abs_degrees = abs(degrees)
             decimal = abs_degrees + (decimal_minutes / 60.0)
             return sign * decimal

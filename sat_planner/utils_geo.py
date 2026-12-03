@@ -2,11 +2,17 @@
 Pure geometry/coordinate utilities for SAT Planner.
 No Qt or app state; safe to unit test.
 """
+import math
+
+
+def degrees_sign(degrees):
+    """-1 or 1 from the degree field. "-0" (a point between 0 and -1 degrees) counts as negative."""
+    return -1 if math.copysign(1.0, float(degrees)) < 0 else 1
 
 
 def _signed_deg_min_sec_to_decimal(degrees, minutes, seconds=0.0):
     """Rebuild decimal degrees from signed degree part and magnitude of min/sec (export_utils convention)."""
-    sign = -1 if float(degrees) < 0 else 1
+    sign = degrees_sign(degrees)
     dec = abs(float(degrees)) + float(minutes) / 60.0 + float(seconds) / 3600.0
     return sign * dec
 

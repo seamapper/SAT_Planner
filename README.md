@@ -163,7 +163,18 @@ The application is organized as a package plus a launcher:
     - **OverviewMixin** – Overview tab: load plans and points, order, clocks, map, and the shared overview import/export.
     - **SurveyMappingMixin** – Survey tab: drawn line, vertex edit, offset lines, start selection, mask polygon, and survey import/export.
     - **DeferredParamsMixin** – Hooks parameter fields up to `deferred_params.py` so edits apply on Enter or focus loss.
-    - **ConfigMixin** – Last-used directories (including the overview folder), config load/save, persisted **Export Types** and **overview export** options, **`vert_exag_table`**, **`shaded_relief_cmap`**, **`slope_overlay_bands`**, and **`slope_overlay_opacity`** (with migration from legacy `map_png` / `profiles_png` keys).
+    - **ConfigMixin** – Last-used directories (including the overview folder), config load/save, persisted **Export Types** options, **`vert_exag_table`**, **`shaded_relief_cmap`**, **`slope_overlay_bands`**, and **`slope_overlay_opacity`** (with migration from legacy `map_png` / `profiles_png` keys).
+- **`tests/`** – Automated tests; see [Running the tests](#running-the-tests).
+
+## Running the tests
+
+The tests cover the parts of the planner that do not need the window: coordinate conversion, the survey file writers and readers (including export-then-import round trips), the settings file, grid masking, Kongsberg depth modes, and the Overview schedule. From the repository root, in the `sat-planner` environment:
+
+```bash
+python -m pytest
+```
+
+They take a few seconds and use only temporary folders, so your settings file and exports are not touched. Tests marked `xfail` describe known bugs that are not fixed yet; pytest lists them at the end with the reason.
 
 ## Troubleshooting
 
