@@ -863,37 +863,6 @@ class OverviewMixin:
         except OSError as exc:
             errors.append((path, str(exc)))
 
-    def _overview_write_map_png(self, directory, name, options, written, errors):
-        from sat_planner.export_utils import low_resolution_png_path, remove_export_file, save_existing_png_with_low_res
-
-        view = getattr(self, "map_view", None)
-        path = os.path.join(directory, f"{name}_map.png")
-        if view is None or not hasattr(view, "capture_png"):
-            errors.append((path, "The map is not available"))
-            return
-        data = view.capture_png()
-        if not data:
-            errors.append((path, "The map picture was not ready"))
-            return
-        save_high = bool(options.get("map_png_high"))
-        save_low = bool(options.get("map_png_low"))
-        try:
-            remove_export_file(path)
-            with open(path, "wb") as handle:
-                handle.write(data)
-            if save_low:
-                low_path = save_existing_png_with_low_res(path)
-                if low_path:
-                    written.append(low_path)
-                else:
-                    errors.append((low_resolution_png_path(path), "Could not write the smaller map picture"))
-            if save_high:
-                written.append(path)
-            else:
-                remove_export_file(path)
-        except OSError as exc:
-            errors.append((path, str(exc)))
-
     def _overview_open(self):
         path, _selected = QFileDialog.getOpenFileName(
             self,

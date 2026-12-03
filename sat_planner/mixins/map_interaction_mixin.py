@@ -120,16 +120,21 @@ class MapInteractionMixin:
 
     def _save_map_display_snapshot(self):
         """Capture the map, then save a PNG or copy the picture to the clipboard."""
+        view = getattr(self, "map_view", None)
+        if view is None or not hasattr(view, "capture_png"):
+            self._show_message("warning", "Save Map", "The map is not ready to capture.")
+            return
+        # The page answers later; a second click while it works is ignored.
+        view.capture_png(self._finish_map_display_snapshot)
+
+    def _finish_map_display_snapshot(self, data):
+        """Save or copy the map picture once capture_png has it."""
         import os
 
         from PyQt6.QtGui import QImage
         from PyQt6.QtWidgets import QApplication, QFileDialog
 
         view = getattr(self, "map_view", None)
-        if view is None or not hasattr(view, "capture_png"):
-            self._show_message("warning", "Save Map", "The map is not ready to capture.")
-            return
-        data = view.capture_png()
         if not data:
             self._show_message("warning", "Save Map", "The map is not ready to capture.")
             return

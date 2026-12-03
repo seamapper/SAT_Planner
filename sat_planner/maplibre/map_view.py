@@ -20,7 +20,7 @@ from collections import OrderedDict
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.request import Request, urlopen
 
-from PyQt6.QtCore import QEventLoop, QFile, QObject, QTimer, QUrl, pyqtSignal, pyqtSlot
+from PyQt6.QtCore import QFile, QObject, QTimer, QUrl, pyqtSignal, pyqtSlot
 from PyQt6.QtWebChannel import QWebChannel
 from PyQt6.QtWebEngineCore import QWebEnginePage, QWebEngineSettings
 from PyQt6.QtWebEngineWidgets import QWebEngineView
@@ -472,43 +472,55 @@ class MapLibreView(QWebEngineView):
             )
         )
 
-    def capture_png(self, timeout_ms=4000):
-        """Return PNG bytes of the current on-screen map, or None if the page is not ready."""
-        if not self._startup_applied or getattr(self, "_capturing_png", False):
-            return None
+    def capture_png(self, on_done, timeout_ms=4000):
+        """Capture the on-screen map, then call on_done(png_bytes) once it is ready.
+
+        Returns at once: True if a capture started, False if one is already
+        running (on_done is then not called). on_done gets None when the page
+        is not ready or nothing could be captured. Afterwards
+        _last_capture_includes_overlays says whether the picture already shows
+        the legend and colorbar (a widget screenshot does; the page canvas does not).
+        """
+        if getattr(self, "_capturing_png", False):
+            return False
+        if not self._startup_applied:
+            on_done(None)
+            return True
         self._capturing_png = True
-        box = {"payload": None}
-        loop = QEventLoop()
-        timer = QTimer()
+        state = {"done": False}
+        timer = QTimer(self)
         timer.setSingleShot(True)
-        timer.timeout.connect(loop.quit)
 
-        def finished(payload):
-            box["payload"] = payload
-            if loop.isRunning():
-                loop.quit()
+        def finish(payload):
+            if state["done"]:
+                return  # the timeout and the page answer can both arrive
+            state["done"] = True
+            timer.stop()
+            timer.deleteLater()
+            self._capturing_png = False
+            on_done(self._png_from_capture(payload))
 
+        timer.timeout.connect(lambda: finish(None))
         script = (
             "(function(){ try {"
             " if (window.captureMapPngNow) return window.captureMapPngNow();"
             " return '';"
             " } catch (e) { return ''; } })()"
         )
-        try:
-            self.page().runJavaScript(script, finished)
-            if box["payload"] is None:
-                timer.start(int(timeout_ms))
-                loop.exec()
-        finally:
-            timer.stop()
-            self._capturing_png = False
-        payload = box["payload"]
+        timer.start(int(timeout_ms))
+        self.page().runJavaScript(script, finish)
+        return True
+
+    def _png_from_capture(self, payload):
+        """PNG bytes from the page's data URL, else a screenshot of the widget."""
         if isinstance(payload, str) and "," in payload and payload.startswith("data:image/png"):
             try:
+                data = base64.b64decode(payload.split(",", 1)[1])
+            except ValueError:
+                logger.debug("Map capture was not valid base64", exc_info=True)
+            else:
                 self._last_capture_includes_overlays = False
-                return base64.b64decode(payload.split(",", 1)[1])
-            except Exception:
-                logger.debug("Error ignored", exc_info=True)
+                return data
         self._last_capture_includes_overlays = True
         return self._grab_widget_png()
 
