@@ -92,15 +92,6 @@ a = Analysis(
         'sat_planner.mixins.map_interaction_mixin',
         'sat_planner.mixins.export_import_mixin',
         'sat_planner.mixins.config_mixin',
-        # GMRT Download dialog (still used by import-path tooling / legacy)
-        'sat_planner.gmrt_dialog',
-        'sat_planner.gmrt_dialog.main_window',
-        'sat_planner.gmrt_dialog.map_widget',
-        'sat_planner.gmrt_dialog.config',
-        'sat_planner.gmrt_dialog.workers',
-        'sat_planner.gmrt_dialog.workers.download_worker',
-        'sat_planner.gmrt_dialog.workers.map_worker',
-        'sat_planner.gmrt_dialog.workers.mosaic_worker',
         # Unified bathymetry download dialog (vendored from Bathymetry_Downloader)
         'sat_planner.bathymetry_download',
         'sat_planner.bathymetry_download.data_sources',
