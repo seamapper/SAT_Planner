@@ -614,7 +614,6 @@ class SurveyPlanApp(BasemapMixin, GeoTIFFMixin, PlottingMixin, ReferenceMixin, S
         self.shaded_relief_cmap = DEFAULT_SHADED_RELIEF_CMAP
         self._load_last_used_dir()
         self._load_last_overview_dir()
-        self._load_overview_export_options()
         self._load_last_geotiff_dir()
         self._load_last_backscatter_dir()
         self._load_last_backscatter_import_dir()

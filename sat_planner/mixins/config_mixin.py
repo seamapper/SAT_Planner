@@ -114,34 +114,6 @@ class ConfigMixin:
         except Exception:
             pass
 
-    def _load_overview_export_options(self):
-        try:
-            defaults = (
-                self._default_overview_export_options()
-                if hasattr(self, "_default_overview_export_options")
-                else {}
-            )
-            self.overview_export_options = dict(defaults)
-            config = self._read_config()
-            if config:
-                saved = config.get("overview_export_options") or {}
-                if isinstance(saved, dict):
-                    for key in defaults:
-                        if key in saved:
-                            self.overview_export_options[key] = bool(saved[key])
-        except Exception:
-            self.overview_export_options = {}
-
-    def _save_overview_export_options(self):
-        try:
-            config = self._read_config()
-            config["overview_export_options"] = dict(
-                getattr(self, "overview_export_options", {}) or {}
-            )
-            self._write_config(config)
-        except Exception:
-            pass
-
     def _load_last_geotiff_dir(self):
         try:
             config = self._read_config()

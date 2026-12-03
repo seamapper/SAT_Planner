@@ -66,16 +66,6 @@ _OVERVIEW_COL_START = 7
 _OVERVIEW_COL_END = 8
 _OVERVIEW_COL_NOTE = 9
 
-_OVERVIEW_EXPORT_CHOICES = (
-    ("esri_shapefile", "ESRI Shapefile (.shp)"),
-    ("gpkg", "GeoPackage (.gpkg)"),
-    ("kml", "KML (.kml)"),
-    ("table_csv", "Table (.csv)"),
-    ("info_txt", "Info (.txt)"),
-    ("map_png_high", "Map PNG — high resolution"),
-    ("map_png_low", "Map PNG — low resolution (email)"),
-)
-
 
 def _as_qdatetime(moment):
     return QDateTime(
@@ -528,17 +518,6 @@ class OverviewMixin:
             write_json_config(path, config)
         except OSError:
             pass
-
-    def _default_overview_export_options(self):
-        return {key: True for key, _label in _OVERVIEW_EXPORT_CHOICES}
-
-    def _overview_export_options(self):
-        options = self._default_overview_export_options()
-        saved = getattr(self, "overview_export_options", None) or {}
-        for key in options:
-            if key in saved:
-                options[key] = bool(saved[key])
-        return options
 
     def _overview_clean_name(self, text):
         cleaned = "".join(ch if ch not in '<>:"/\\|?*' and ord(ch) >= 32 else "_" for ch in (text or "").strip())
