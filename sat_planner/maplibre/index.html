@@ -333,7 +333,22 @@
           "line-dasharray": [2, 1.4]
         }
       });
+      mapReady = true;
     });
+
+    // True once the load handler above has added the map's own layers.
+    // map.isStyleLoaded() is not a test for this: it is also false while any
+    // tile or image is still downloading, long after "load" has fired, so
+    // waiting for "load" then would wait forever and drop the update.
+    var mapReady = false;
+
+    function whenMapReady(apply) {
+      if (mapReady) {
+        apply();
+      } else {
+        map.once("load", apply);
+      }
+    }
 
     var planLabels = [];
     var suppressView = 0;
@@ -609,16 +624,70 @@
         }
         window._webLayers = { imagery: !!imageryOn, noaa: !!noaaOn, opacity: noaaOpacity };
       }
-      if (!map.isStyleLoaded()) {
-        map.once("load", apply);
+      whenMapReady(apply);
+    };
+
+    // One depth image downloads at a time, and only the newest waiting one
+    // follows it. MapLibre's own updateImage can let an older image finish
+    // after a newer one and stay on the map.
+    var bathyBusy = 0;    // number of the download in progress; 0 when none
+    var bathyCount = 0;
+    var bathyNext = null;
+
+    function bathyLoadDone(number) {
+      if (number !== bathyBusy) {
+        return;  // the layer was removed since this download started
+      }
+      bathyBusy = 0;
+      var next = bathyNext;
+      bathyNext = null;
+      var source = map.getSource("bathy");
+      if (next && source) {
+        loadBathyImage(source, next.url, next.coordinates);
+      }
+    }
+
+    function loadBathyImage(source, url, coordinates) {
+      if (bathyBusy) {
+        bathyNext = { url: url, coordinates: coordinates };
         return;
       }
-      apply();
-    };
+      var number = bathyBusy = ++bathyCount;
+      source.options.url = url;
+      Promise.resolve(source.load(coordinates)).catch(function (err) {
+        console.error(err);
+      }).then(function () {
+        // As updateImage does: build the texture again from the new picture.
+        source.texture = null;
+        map.triggerRepaint();
+        bathyLoadDone(number);
+      });
+    }
+
+    function addBathySource(url, coordinates) {
+      // Adding the source starts its first download, so the queue waits for it too.
+      var number = bathyBusy = ++bathyCount;
+      function loaded(event) {
+        if (!event || event.sourceId !== "bathy") {
+          return;
+        }
+        if (event.type === "sourcedata" && event.sourceDataType !== "metadata") {
+          return;
+        }
+        map.off("sourcedata", loaded);
+        map.off("error", loaded);
+        bathyLoadDone(number);
+      }
+      map.on("sourcedata", loaded);
+      map.on("error", loaded);
+      map.addSource("bathy", { type: "image", url: url, coordinates: coordinates });
+    }
 
     window.setBathymetry = function (url, west, south, east, north) {
       function apply() {
         if (!url) {
+          bathyBusy = 0;
+          bathyNext = null;
           if (map.getLayer("bathy")) {
             map.removeLayer("bathy");
           }
@@ -635,11 +704,11 @@
         var coordinates = bathymetryCoordinates(west, south, east, north);
         var source = map.getSource("bathy");
         if (source) {
-          source.updateImage({ url: url, coordinates: coordinates });
+          loadBathyImage(source, url, coordinates);
           hideStartup();
           return;
         }
-        map.addSource("bathy", { type: "image", url: url, coordinates: coordinates });
+        addBathySource(url, coordinates);
         var bathyLayer = { id: "bathy", type: "raster", source: "bathy" };
         var bathyBefore = layerBefore(["noaa", "plan-lines"]);
         if (bathyBefore) {
@@ -649,11 +718,7 @@
         }
         hideStartup();
       }
-      if (!map.isStyleLoaded()) {
-        map.once("load", apply);
-        return;
-      }
-      apply();
+      whenMapReady(apply);
     };
 
     function pickHandleAt(point) {
