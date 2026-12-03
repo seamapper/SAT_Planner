@@ -154,6 +154,7 @@ The SAT/QAT Planner is a desktop application designed for planning and visualizi
   - **Dyn Res: ON/OFF**: Toggle dynamic resolution loading for performance
   - **Contours (m)** and interval
   - **Slopes**: Up to **three slope ranges**, each with min/max (degrees), color swatch, and a shared opacity slider (default 40%). Use **`-`** for min and/or max to leave a range undefined (it is not drawn); tooltip on the fields explains this. Defaults: Range 1 = 10–20° green; Ranges 2–3 = undefined with dodgerblue / orangered. Bands, colors, and opacity persist between sessions and in `*_params.json` (import overrides session values)
+  - **Depths**: Turn on the **Depths** checkbox to shade up to **three depth ranges**, each with min/max (meters), color swatch, and a shared opacity slider (default 40%). Use **`-`** to leave a range undefined. Two positive values are read as depths (100 to 200 shades depths of 100–200 m). Defaults: all three ranges undefined, with salmon / mediumseagreen / slateblue. Ranges, colors, and opacity persist between sessions and in `*_params.json` (`depth_overlay_bands`, `depth_overlay_opacity`; import overrides session values)
 - Hillshade rendering for better terrain visualization
 - Support for various coordinate reference systems (CRS)
 - Survey plan axis labels in degrees–decimal minutes (DDM)
@@ -173,24 +174,28 @@ The SAT/QAT Planner is a desktop application designed for planning and visualizi
 
 ## Requirements
 
-### Python Version
-- Python 3.7 or higher
+`environment.yml` lists every package with the versions the planner is tested with. It is the easiest way to set up (see **Installation**).
 
-### Core Dependencies
+### Python Version
+- Python 3.12 or higher (tested with 3.13). Current numpy and rasterio releases need 3.12
+
+### Required (the planner does not start without these)
 - PyQt6
-- PyQt6 WebEngine (the map view; pip package `PyQt6-WebEngine`. A conda Qt6 install needs the matching Qt WebEngine libraries)
+- PyQt6 WebEngine (the map view; pip package `PyQt6-WebEngine`, conda package `pyqt6-webengine`)
 - matplotlib (profile chart and export figures)
 - numpy
+- rasterio (GeoTIFF reading and writing)
+- pyproj (projections and distances)
+- Pillow (PIL) (imagery, charts, and `*_low.png` email copies)
+- requests (Download Online Bathymetry and GMRT download after import)
 
-### Geospatial Dependencies (Required for GeoTIFF support)
-- rasterio
-- pyproj
+### Required for GeoTIFF and shapefile features
 - shapely
 - fiona
 
+Without shapely or fiona the planner still starts, shows a **Missing Libraries** warning, and turns off GeoTIFF loading and shapefile import and export.
+
 ### Optional
-- **Pillow (PIL)** – Imagery Basemap and NOAA ENC Charts overlays; preferred path for resizing exported `*_low.png` email copies
-- **requests** – Online bathymetry download (Download Online Bathymetry dialog) and GMRT post-import download
 - **colormaps** – Extra Shaded Relief colormaps (ice, arctic, sapphire, torch); without it those options are omitted from the Color Map cycle
 
 ## Project structure
@@ -200,13 +205,15 @@ The application is organized as a package plus a launcher:
 - **`SAT_Planner_PyQt.py`** – Entry point; creates the main window and runs the app (`python SAT_Planner_PyQt.py`).
 - **`sat_planner/`** – Core package:
   - **`constants.py`** – Version, config path, geospatial library availability, Shaded Relief colormap options, default slope-overlay bands.
+  - **`config_store.py`** – Safe reading and writing of the settings file: writes replace the file in one step, and an unreadable file is set aside as `.corrupt-<date-time>`.
+  - **`deferred_params.py`** – Parameter fields that apply their value on Enter or when focus leaves, shown in amber while a change is pending.
   - **`export_utils.py`** – Shared export writers: DDD/DMM/DMS CSV and TXT, SIS asciiplan, Hypack LNW, GPX, and KML; UTM zone from points; PNG helpers (`save_export_png`, `*_low.png` email copies).
   - **`performance_import_dialog.py`** – Assignment dialog for mapping imported segments to Performance swath lines 1–4 and optional BIST 1–4.
   - **`import_survey_dialog.py`** – Post-import GMRT bathymetry prompt when a survey has no planning GeoTIFF.
   - **`dyn_vert_exag_dialog.py`** – Dialog for editing dynamic vertical exaggeration breakpoint tables (Map Options → Vertical Exaggeration).
   - **`map_options_dialog.py`** – Non-modal Map Options dialog. Survey tabs show Map Overlay Options and GeoTIFF Overlay Options, with legend and labels under Add Shapefile. Overview keeps the GeoTIFF controls and hides the survey point and line labels.
   - **`overview_planner.py`** – Overview stops, transits, schedule clocks, GeoJSON/KML for the overview map, and the overview JSON document.
-  - **`maplibre/`** – Local MapLibre page (`index.html`, `maplibre-gl.js`, `maplibre-gl.css`) and the Qt web view that hosts it. MapLibre is loaded from these files, not from a network CDN.
+  - **`maplibre/`** – Local MapLibre page (`index.html`, `maplibre-gl.js`, `maplibre-gl.css`) and the Qt web view that hosts it (`map_view.py`), plus the map preview in the import assignment dialogs (`assignment_preview.py`). MapLibre is loaded from these files, not from a network CDN.
   - **`utils_geo.py`** – Coordinate helpers (e.g. decimal degrees to DDM).
   - **`utils_ui.py`** – UI helpers (message boxes, confirmations).
   - **`bathymetry_download/`** – Interactive **Download Online Bathymetry** dialog (map preview, AOI, multi-source download workers; vendored from Bathymetry Downloader).
@@ -227,6 +234,7 @@ The application is organized as a package plus a launcher:
     - **ExportImportMixin** – Shared Import/Export UI, save/load parameters, export survey files, **Select Export Directory** dialog with **Export Types** button, post-import GMRT prompt.
     - **OverviewMixin** – Overview tab: load plans and points, order, clocks, map, and the shared overview import/export.
     - **SurveyMappingMixin** – Survey tab: drawn line, vertex edit, offset lines, start selection, mask polygon, and survey import/export.
+    - **DeferredParamsMixin** – Hooks parameter fields up to `deferred_params.py` so edits apply on Enter or focus loss.
     - **ConfigMixin** – Last-used directories (including the overview folder), config load/save, persisted **Export Types** and **overview export** options, **`vert_exag_table`**, **`shaded_relief_cmap`**, **`slope_overlay_bands`**, and **`slope_overlay_opacity`** (with migration from legacy `map_png` / `profiles_png` keys).
 
 ## Installation
@@ -235,7 +243,7 @@ The application is organized as a package plus a launcher:
 
 Download the latest executable from the [Releases](https://github.com/seamapper/SAT_Planner/releases) page:
 - `SAT_Planner_v2026.52.exe` (Windows) or newer — version is in the filename (see `sat_planner/constants.py`).
-- `SAT_Planner.app` (macOS) — if available
+- `SAT_Planner_v<version>.app` (macOS) — if available
 
 No installation required - just run the executable or app bundle.
 
@@ -249,17 +257,18 @@ cd SAT_Planner
 
 2. Install dependencies:
 
+**Using conda (recommended for Windows and macOS):**
+```bash
+conda env create -f environment.yml
+conda activate sat-planner
+```
+This uses conda-forge only. Qt WebEngine (the map view) is not on the Anaconda defaults channel, and mixing channels can leave Qt and GDAL libraries that do not match.
+
 **Using pip:**
 ```bash
 pip install PyQt6 PyQt6-WebEngine matplotlib numpy rasterio pyproj shapely fiona Pillow requests colormaps
 ```
-(`requests` is used for online bathymetry and GMRT downloads; `colormaps` is optional for ice/arctic/sapphire/torch.)
-
-**Using conda (recommended for Windows and macOS):**
-```bash
-conda install -c conda-forge pyqt matplotlib numpy rasterio pyproj shapely fiona pillow
-pip install requests colormaps
-```
+(`colormaps` is optional, for the ice/arctic/sapphire/torch color maps.)
 
 3. Run the application:
 ```bash
@@ -270,7 +279,7 @@ python SAT_Planner_PyQt.py
 
 ### Building for Windows
 
-1. Install PyInstaller:
+1. Install PyInstaller (already included if you set up with `environment.yml`):
 ```bash
 pip install pyinstaller
 ```
@@ -284,14 +293,13 @@ Or build manually: `pyinstaller SAT_Planner.spec`. The executable is created in 
 
 ### Building for macOS
 
-To build a macOS application (.app bundle), create a PyInstaller spec (one-file or one-folder) that includes the `sat_planner` package and `SAT_Planner_PyQt.py` as the entry point. If a macOS spec file is present in the repo (e.g. `Sat_Planner_macOS.spec`), run:
+Run the build script (set `PYTHON_PATH` to the Python that has the planner's dependencies, if it is not the default in the script):
 
 ```bash
-pip install pyinstaller
-pyinstaller Sat_Planner_macOS.spec
+PYTHON_PATH=/path/to/env/bin/python ./build_app.sh
 ```
 
-Use `.icns` for the app icon (convert `media/CCOM.ico` with `sips -s format icns media/CCOM.ico --out media/CCOM.icns` if needed). The app bundle will be in `dist/`. Code signing and DMG packaging are optional for distribution.
+The script builds `media/CCOM.icns` from `media/CCOM.png`, runs PyInstaller with `SAT_Planner_macOS.spec`, and ad-hoc signs the bundle with `macos/entitlements.plist` so Qt WebEngine's map helper can start. The app is created in `dist` as `SAT_Planner_v<version>.app` (version from `sat_planner/constants.py`). Developer ID signing, notarization, and DMG packaging are not done by the script.
 
 ## Usage
 
@@ -407,7 +415,7 @@ Map controls sit as **Qt icons on the lower-left of the map** (not drawn into ex
 
 1. **Map Options** (orange while the dialog is open, white when it is closed): Non-modal dialog with:
    - **Map Overlay Options**: **Imagery Basemap**, **NOAA ENC Charts** (+ opacity), **Show EEZs** (+ opacity), **Add/Remove Shapefile**, then **Legend**, **Point Label**, and **Line Label**
-   - **GeoTIFF Overlay Options**: **Map Display**, **Color Map**, **Bathymetry**, **Topography**, **Colorbar**, **Vertical Exaggeration**, **Dyn Res**, **Contours (m)**, **High Res Display**, and **Slopes** (three ranges + shared opacity)
+   - **GeoTIFF Overlay Options**: **Map Display**, **Color Map**, **Bathymetry**, **Topography**, **Colorbar**, **Vertical Exaggeration**, **Dyn Res**, **Contours (m)**, **High Res Display**, **Slopes** (three ranges + shared opacity), and **Depths** (three ranges + shared opacity)
    - Basemap, chart, and EEZ layers update as you pan and zoom
 
 2. **Measurement Tool** (orange while active, white while idle): Click two points for distance and heading; orange thick `+` cursor while measuring. Click the icon again to deactivate (prompt on the bottom strip while active).
@@ -432,10 +440,12 @@ The application saves configuration in:
   - **`shaded_relief_cmap`**: Last selected Shaded Relief elevation overlay colormap (default **rainbow**)
   - **`slope_overlay_bands`**: Three slope-overlay ranges (min/max degrees or null, color hex)
   - **`slope_overlay_opacity`**: Slope overlay opacity percent (default **40**)
+  - **`depth_overlay_bands`** / **`depth_overlay_opacity`**: The three **Depths** ranges (min/max meters or null, color hex) and their opacity percent (default **40**)
   - **`show_bathymetry`**: Planning bathymetry layer (default **on**). While it is off, the on-screen colorbar stays hidden
   - **`show_map_colorbar`** / **`show_map_legend`**: On-screen colorbar and legend (default **off** when the key is missing)
   - **`show_point_labels`**: Waypoint labels on the map (default **on**)
   - **`show_line_labels`**: Names drawn along survey lines (default **off**)
+  - **`show_overview_activity_time`**: Time drawn in the middle of each overview activity (default **off**)
   - **`high_res_display`**: Sharper on-screen contour picture, about 2700 pixels (default **on**)
   - Other saved UI/planning preferences as applicable
 
@@ -471,7 +481,7 @@ In the **Select Export Directory** dialog, click **Export Types** to enable or d
 
 Backscatter **map** PNG toggles also control `{name}_backscatter_stats.png` (+ optional `*_backscatter_stats_low.png`). Legacy configs that only stored `map_png` / `profiles_png` are migrated to set both high and low to the former value.
 
-When **GeoTIFF (Full)** or **GeoTIFF (View)** writes a file, `geotiff_path` in `*_params.json` (and GeoJSON collection properties where present) points at that exported file; otherwise it points at the loaded planning GeoTIFF, or `null` if none is in use. If the GeoTIFF is in the same directory as the export package, `geotiff_path` is stored as a **relative filename** (basename only) so the folder can be moved as a unit; otherwise an absolute path is stored. On import, relative paths resolve against the survey/`*_params.json` directory; absolute paths that no longer exist also fall back to the same-directory basename. `cell` is the larger of X/Y pixel size as integer meters. Optional `_SOURCE` is `_GMRT`, `_GEBCO`, `_NCEI`, or `_CCOM` when the grid came from **Download Data** / post-import GMRT; omitted for **Load Bathymetry GeoTIFF** and other unknown origins. A loaded land grid is recorded the same way as **`topography_geotiff_path`** (the land file itself is not copied).
+When **GeoTIFF (Full)** or **GeoTIFF (View)** writes a file, `geotiff_path` in `*_params.json` (and GeoJSON collection properties where present) points at that exported file; otherwise it points at the loaded planning GeoTIFF, or `null` if none is in use. If the GeoTIFF is in the same directory as the export package, `geotiff_path` is stored as a **relative filename** (basename only) so the folder can be moved as a unit; otherwise an absolute path is stored. On import, relative paths resolve against the survey/`*_params.json` directory; absolute paths that no longer exist also fall back to the same-directory basename. `cell` is the larger of X/Y pixel size as integer meters. Optional `_SOURCE` is `_GMRT`, `_GEBCO`, `_NCEI`, or `_CCOM` when the grid came from **Download Online Bathymetry** / post-import GMRT; omitted for **Load Bathymetry GeoTIFF** and other unknown origins. A loaded land grid is recorded the same way as **`topography_geotiff_path`** (the land file itself is not copied).
 
 ### Other export notes
 - **Export Name preservation**: Auto-suggested names update only when the field is blank or still matches a known auto pattern (e.g. `acc_depth…`, `perf_swell…`, `cal_depth…`, `ADCP_Cal_Circle…`, `BS_YYYYMMDD_…`). User-edited custom names are not reset on Enter/blur or when related plan parameters regenerate.
@@ -503,18 +513,19 @@ When **GeoTIFF (Full)** or **GeoTIFF (View)** writes a file, `geotiff_path` in `
 
 ### Import Errors
 
-If you encounter `ModuleNotFoundError` for geospatial libraries:
+If the planner stops at startup with `ModuleNotFoundError`:
 
-1. **Install dependencies**: Run `pip install rasterio pyproj shapely fiona`
-2. **Windows users**: Consider using conda or OSGeo4W for easier installation
-3. **Check Python environment**: Ensure you're using the correct Python environment
+1. **Check Python environment**: Make sure you are running the Python that has the dependencies (for example, `conda activate sat-planner` first)
+2. **Install dependencies**: Create the environment with `conda env create -f environment.yml`, or install the missing package. Every package under **Required** must be present for the planner to start
+3. **Windows users**: conda (conda-forge) is the easiest way to get rasterio, pyproj, and Qt WebEngine with matching libraries
 
 ### Application Runs Without GeoTIFF Support
 
-The application will run with limited functionality if geospatial libraries aren't available:
+If **shapely** or **fiona** is missing, or a geospatial library fails to load, the planner still starts with limited functionality:
+- A **Missing Libraries** warning is displayed
 - Basic survey planning still works
-- GeoTIFF loading will be disabled
-- A warning message will be displayed
+- GeoTIFF loading and shapefile import and export are turned off
+- In the built app, the error is also written to `~/sat_planner_geospatial_error.log`
 
 ### Performance Issues
 
@@ -525,6 +536,7 @@ The application will run with limited functionality if geospatial libraries aren
 
 ## Version History
 
+- **v2026.53**: Settings in `~/.cal_ref_planner_config.json` are saved safely. A crash during a save can no longer leave a half-written file. A settings file that cannot be read is renamed to `.corrupt-<date-time>` and the planner starts with fresh settings, instead of silently never saving again. **NOAA ENC Charts** tiles that fail to download are no longer kept, so a brief network problem no longer leaves a chart tile blank; the tile is downloaded again the next time the map asks for it. The unused legacy **Download GMRT Grid** dialog (`sat_planner/gmrt_dialog/`) is removed; GMRT downloads use **Download Online Bathymetry**. New `environment.yml` lists the conda-forge packages needed to run and build the planner (`conda env create -f environment.yml`).
 - **v2026.52**: **Import/Export** sits at the top of the open tab and moves with the tab. Button labels are **Calibration Plan**, **Accuracy Plan**, **Line Plan**, **Backscatter Line**, **Performance Plan**, **ADCP Cal**, **Survey**, and **Overview**. The Test Planning frame is removed, so the tab rows sit directly under the GeoTIFF panel; the selected tab name is orange with an orange bar. Accuracy **Main Line Lead-In (m)** defaults to 0 (`main_line_lead_in_m`); the extra segment is dashed blue (`L1LI`, …) and is included in time and export. Accuracy main lines are solid blue and the crossline is solid navy. Survey **Lead-In** defaults to 0 (`lead_in_m`); the extra segment is dashed in the line color (`L1LI`, …), is clipped by a mask, and is included in time and export. Port and starboard survey lines are solid, and the legend lists **Port** once and **Starboard** once. Opening Survey no longer changes the map zoom.
 - **v2026.50**: **Overview** tab for ordering finished test plans and points, with transits, an editable activity table (extra time, transit speed, point name, start and end clocks), and a schedule. Clocks are saved as minute offsets from the overview start. **Import Overview** / **Export Overview** use the shared Import/Export group and **Export Types**; the default name is `Overview_YYYYMMDD_HHMMSS`. `{name}.json` and `{name}_info.txt` are always written. The overview map fills the right side and draws the planning bathymetry and topography under the operation; pan and zoom refresh that grid, and Map Options keeps the GeoTIFF controls. **Home** sits above the zoom buttons and fits the current survey or the overview. Map Options puts **Legend**, **Point Label**, and **Line Label** under Add Shapefile; on Overview the point and line labels are hidden. Switching tabs while the dialog is open places it again. Survey **GeoPackage** export defaults on. New line plans write **Total Time**; older **Estimated Time** files still load. **Survey** tab draws a line, adds port and starboard offsets, numbers lines from a clicked start (L1P1, …), and can clip that pattern with **Draw Mask** / **Remove Mask**. The original line and `mask_latlon` are stored in the GeoJSON; export adds `{name}_mask.shp` and a GeoPackage `mask` layer. **KML** is an Export Types option under Hypack and defaults on. Map PNG export draws the on-screen imagery and NOAA charts; the low-resolution map PNG is the same page at 100 dpi. **Select Profile**, **Show Slope Profile**, and **About This Program** share one line. The main-window activity log is removed.
 - **v2026.46**: The main map is a local **MapLibre** view (drag to pan, scroll to zoom). Bathymetry, contours, and slope bands are one image from Python; survey lines stay vectors. **Map Options**, **Measurement**, and **Camera** icons sit at the lower left (orange when active, white when idle). The camera saves a PNG or copies the picture. **Select Profile** is under the profile on the left. Moving across the profile tracks that distance on the map and on the elevation and slope curves, and fills the map tooltip. Line-survey segments can be labeled **LS1**, **LS2**, …. **High Res Display**, **Point Label**, and **Line Label** are in Map Options and are remembered. The one-file Windows exe starts Qt WebEngine from `pyi_rth_geospatial_dll.py` so the window opens.
