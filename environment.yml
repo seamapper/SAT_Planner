@@ -1,0 +1,34 @@
+# Conda environment for running and building SAT Planner from source.
+#
+#   conda env create -f environment.yml
+#   conda activate sat-planner
+#   python SAT_Planner_PyQt.py
+#
+# Versions match the miniforge environment the app was last tested with
+# (December 2026). Use conda-forge only: Qt WebEngine (the map view) is not
+# on the Anaconda defaults channel, and mixing channels can leave Qt, GDAL
+# and ICU libraries that do not match each other.
+name: sat-planner
+channels:
+  - conda-forge
+  - nodefaults
+dependencies:
+  - python=3.13
+  # GUI and map view
+  - pyqt6=6.11           # Qt widgets
+  - pyqt6-webengine=6.11 # MapLibre map runs in Qt WebEngine
+  - matplotlib-base=3.11 # profile plot and plotting helpers
+  - pillow=12.3
+  # Grids, geometry and projections
+  - numpy=2.5
+  - rasterio=1.5         # GeoTIFF reading and writing (brings GDAL)
+  - fiona=1.10           # shapefile and GeoPackage import/export
+  - shapely=2.1
+  - pyproj=3.8
+  # Online bathymetry downloads
+  - requests=2.34
+  # Building the Windows/macOS app (build_exe.bat, build_app.sh)
+  - pyinstaller=6.20
+  - pip
+  - pip:
+      - colormaps==0.5.0  # optional extra colour maps for Shaded Relief

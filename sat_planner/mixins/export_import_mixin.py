@@ -1806,7 +1806,7 @@ class ExportImportMixin:
                 params = {}
                 try:
                     params['central_lat'] = float(self.central_lat_entry.text())
-                except:
+                except (ValueError, TypeError, AttributeError):
                     # Calculate from survey lines if not available
                     if self.survey_lines_data:
                         all_lats = [p[0] for line in self.survey_lines_data for p in line]
@@ -1816,7 +1816,7 @@ class ExportImportMixin:
                 
                 try:
                     params['central_lon'] = float(self.central_lon_entry.text())
-                except:
+                except (ValueError, TypeError, AttributeError):
                     if self.survey_lines_data:
                         all_lons = [p[1] for line in self.survey_lines_data for p in line]
                         params['central_lon'] = (min(all_lons) + max(all_lons)) / 2.0
@@ -1825,37 +1825,37 @@ class ExportImportMixin:
                 
                 try:
                     params['line_length'] = float(self.line_length_entry.text())
-                except:
+                except (ValueError, TypeError, AttributeError):
                     params['line_length'] = None
                 
                 try:
                     params['heading'] = float(self.heading_entry.text())
-                except:
+                except (ValueError, TypeError, AttributeError):
                     params['heading'] = None
                 
                 try:
                     params['dist_between_lines'] = float(self.dist_between_lines_entry.text())
-                except:
+                except (ValueError, TypeError, AttributeError):
                     params['dist_between_lines'] = None
                 
                 try:
                     params['num_lines'] = int(self.num_lines_entry.text())
-                except:
+                except (ValueError, TypeError, AttributeError):
                     params['num_lines'] = len(self.survey_lines_data) if self.survey_lines_data else None
                 
                 try:
                     params['bisect_lead'] = float(self.bisect_lead_entry.text())
-                except:
+                except (ValueError, TypeError, AttributeError):
                     params['bisect_lead'] = None
 
                 try:
                     params['main_line_lead_in_m'] = float(self.main_line_lead_in_entry.text())
-                except:
+                except (ValueError, TypeError, AttributeError):
                     params['main_line_lead_in_m'] = 0.0
                 
                 try:
                     params['survey_speed'] = float(self.survey_speed_entry.text())
-                except:
+                except (ValueError, TypeError, AttributeError):
                     params['survey_speed'] = 8.0  # Default
 
                 params['geotiff_path'] = params_geotiff_path
@@ -1877,27 +1877,27 @@ class ExportImportMixin:
                 
                 try:
                     params['crossline_passes'] = int(self.crossline_passes_entry.text())
-                except:
+                except (ValueError, TypeError, AttributeError):
                     params['crossline_passes'] = 2  # Default
                 
                 try:
                     params['export_name'] = self.export_name_entry.text().strip()
-                except:
+                except (AttributeError, RuntimeError):
                     params['export_name'] = export_name
                 
                 try:
                     params['offset_direction'] = self.offset_direction_var
-                except:
+                except AttributeError:
                     params['offset_direction'] = 'North'  # Default
                 
                 try:
                     params['line_length_multiplier'] = self.line_length_multiplier
-                except:
+                except AttributeError:
                     params['line_length_multiplier'] = 8.0  # Default
                 
                 try:
                     params['dist_between_lines_multiplier'] = self.dist_between_lines_multiplier
-                except:
+                except AttributeError:
                     params['dist_between_lines_multiplier'] = 1.0  # Default
 
                 self._add_geotiff_viz_params_to_params(params)
@@ -1946,11 +1946,8 @@ class ExportImportMixin:
                     success_files.append(f"- {bn}")
             
             # Add metadata JSON if it was created
-            try:
-                if os.path.exists(json_metadata_path):
-                    success_files.append(f"- {os.path.basename(json_metadata_path)}")
-            except:
-                pass
+            if os.path.exists(json_metadata_path):
+                success_files.append(f"- {os.path.basename(json_metadata_path)}")
             
             # Add profile PNGs if they were created
             for profile_png_path in profile_png_paths:

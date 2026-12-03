@@ -983,7 +983,7 @@ class MapInteractionMixin:
             aspect_ratio = np.clip(aspect_ratio, 0.1, 10.0)
             # Use 'datalim' to keep axes position fixed - it will adjust limits if needed
             self.ax.set_aspect(aspect_ratio, adjustable='datalim')
-        except:
+        except Exception:
             pass
         
         # Update zoom level for dynamic resolution loading (only if GeoTIFF is loaded and dynamic resolution enabled)
@@ -1205,7 +1205,7 @@ class MapInteractionMixin:
             x1, y1 = inv.transform((event.x, event.y))
             dx_data = x0 - x1  # start - current (matches original)
             dy_data = y0 - y1  # start - current (matches original)
-        except:
+        except Exception:
             # Fallback: use data coordinates if available
             if event.xdata is not None and event.ydata is not None and hasattr(self, '_pan_start_data'):
                 dx_data = self._pan_start_data[0] - event.xdata
@@ -1234,7 +1234,7 @@ class MapInteractionMixin:
             aspect_ratio = np.clip(aspect_ratio, 0.1, 10.0)
             # Use 'datalim' to keep axes position fixed - it will adjust limits if needed
             self.ax.set_aspect(aspect_ratio, adjustable='datalim')
-        except:
+        except Exception:
             pass
         
         # Use draw_idle() for non-blocking updates during panning

@@ -340,7 +340,7 @@ class DownloadBathymetryDialog(QDialog):
                 self.loading_label.deleteLater()
                 self.loading_label = None
                 label_removed = True
-            except:
+            except RuntimeError:
                 pass
         
         # Also search for any QLabel with "Loading" text in the layout
@@ -357,7 +357,7 @@ class DownloadBathymetryDialog(QDialog):
                             widget.deleteLater()
                             label_removed = True
                             break
-                        except:
+                        except RuntimeError:
                             pass
                     
         # Create map widget if it doesn't exist
