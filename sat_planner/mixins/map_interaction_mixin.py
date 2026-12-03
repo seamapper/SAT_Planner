@@ -2,6 +2,7 @@
 Map interaction: plot click, scroll zoom, middle-button pan, zoom-to helpers, pick center.
 _on_plot_click, _on_scroll, _on_middle_*, _zoom_to_*, _toggle_pick_center_mode.
 """
+import logging
 import traceback
 
 import numpy as np
@@ -10,6 +11,9 @@ from PyQt6.QtGui import QColor, QCursor, QPainter, QPen, QPixmap
 
 from sat_planner.constants import GEOSPATIAL_LIBS_AVAILABLE, pyproj, rowcol
 from sat_planner.utils_geo import decimal_degrees_to_ddm
+
+
+logger = logging.getLogger(__name__)
 
 
 class _MapLibreEvent:
@@ -62,6 +66,7 @@ class MapInteractionMixin:
             lon, lat = ax.transData.inverted().transform((event.x, event.y))
             return float(lon), float(lat)
         except Exception:
+            logger.debug("Error ignored", exc_info=True)
             return None, None
 
     @staticmethod
@@ -202,6 +207,7 @@ class MapInteractionMixin:
         try:
             base = Image.open(io.BytesIO(png_bytes)).convert("RGBA")
         except Exception:
+            logger.debug("Error ignored", exc_info=True)
             return png_bytes
         view = getattr(self, "map_view", None)
         widget_w = max(1, view.width()) if view is not None else base.width
@@ -215,6 +221,7 @@ class MapInteractionMixin:
             try:
                 overlay = Image.open(io.BytesIO(raw)).convert("RGBA")
             except Exception:
+                logger.debug("Error ignored", exc_info=True)
                 return
             max_css_w = widget_w * max_w_frac
             max_css_h = widget_h * max_h_frac
@@ -287,7 +294,7 @@ class MapInteractionMixin:
             try:
                 line.remove()
             except Exception:
-                pass
+                logger.debug("Error ignored", exc_info=True)
         self.measurement_line_artist = None
         self._publish_measurement_line()
 
@@ -984,7 +991,7 @@ class MapInteractionMixin:
             # Use 'datalim' to keep axes position fixed - it will adjust limits if needed
             self.ax.set_aspect(aspect_ratio, adjustable='datalim')
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)
         
         # Update zoom level for dynamic resolution loading (only if GeoTIFF is loaded and dynamic resolution enabled)
         if (old_zoom_level is not None and 
@@ -1235,7 +1242,7 @@ class MapInteractionMixin:
             # Use 'datalim' to keep axes position fixed - it will adjust limits if needed
             self.ax.set_aspect(aspect_ratio, adjustable='datalim')
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)
         
         # Use draw_idle() for non-blocking updates during panning
         self._draw_visible_map_canvas()
@@ -1872,12 +1879,12 @@ class MapInteractionMixin:
             if hasattr(self, "cid_xlim_changed"):
                 self.ax.callbacks.disconnect(self.cid_xlim_changed)
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)
         try:
             if hasattr(self, "cid_ylim_changed"):
                 self.ax.callbacks.disconnect(self.cid_ylim_changed)
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)
         self.cid_xlim_changed = self.ax.callbacks.connect("xlim_changed", self._on_axis_limits_changed)
         self.cid_ylim_changed = self.ax.callbacks.connect("ylim_changed", self._on_axis_limits_changed)
 

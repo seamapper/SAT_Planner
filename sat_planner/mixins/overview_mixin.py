@@ -1,6 +1,7 @@
 """
 Overview tab: several finished test plans, their order, transits, and a schedule.
 """
+import logging
 import csv
 import json
 import os
@@ -65,6 +66,9 @@ _OVERVIEW_COL_TOTAL = 6
 _OVERVIEW_COL_START = 7
 _OVERVIEW_COL_END = 8
 _OVERVIEW_COL_NOTE = 9
+
+
+logger = logging.getLogger(__name__)
 
 
 def _as_qdatetime(moment):
@@ -715,7 +719,7 @@ class OverviewMixin:
                 try:
                     artist.remove()
                 except Exception:
-                    pass
+                    logger.debug("Error ignored", exc_info=True)
             if ax is not None and previous is not None:
                 self._setting_limits_programmatically = True
                 ax.set_xlim(previous[0])
@@ -961,6 +965,7 @@ class OverviewMixin:
         try:
             return os.path.normcase(os.path.abspath(path)) == os.path.normcase(os.path.abspath(current))
         except Exception:
+            logger.debug("Error ignored", exc_info=True)
             return False
 
     def _overview_restore_grids(self, payload, directory):

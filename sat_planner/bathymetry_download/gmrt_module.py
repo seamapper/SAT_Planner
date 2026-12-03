@@ -5,6 +5,7 @@ GMRT uses Lamont's custom REST APIs (not ArcGIS ImageServer):
   - Download: https://www.gmrt.org/services/GridServer
   - Preview:  https://www.gmrt.org/services/ImageServer
 """
+import logging
 import math
 import os
 import tempfile
@@ -37,6 +38,9 @@ _OVERLAP_BY_MRES = {
     120: 0.0024,
     60: 0.0012,
 }
+
+
+logger = logging.getLogger(__name__)
 
 
 def tile_size_degrees_for_mres(mres):
@@ -143,7 +147,7 @@ def _download_grid_to_path(params, output_path, status_cb=None):
                 elif response.status_code == 404:
                     detail = "No data returned for this area"
             except Exception:
-                pass
+                logger.debug("Error ignored", exc_info=True)
             raise RuntimeError(f"GMRT GridServer error: {detail}")
         temp = tempfile.NamedTemporaryFile(suffix=".tif", delete=False)
         temp_path = temp.name
@@ -238,7 +242,7 @@ def _mosaic_geotiffs(tile_paths, output_path, bounds_4326, status_cb=None):
             try:
                 dataset.close()
             except Exception:
-                pass
+                logger.debug("Error ignored", exc_info=True)
     return output_path
 
 

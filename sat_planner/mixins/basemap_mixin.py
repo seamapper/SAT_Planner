@@ -2,6 +2,7 @@
 Basemap and web imagery: ArcGIS World Imagery tiles, NOAA ENC Charts overlay.
 Toggle, load, and display; reload on zoom/pan is coordinated from map_interaction_mixin.
 """
+import logging
 import traceback
 import json
 import os
@@ -14,6 +15,9 @@ from PIL import Image
 from PyQt6.QtWidgets import QFileDialog
 
 from sat_planner.constants import GEOSPATIAL_LIBS_AVAILABLE, pyproj, transform, reproject, Resampling, fiona
+
+
+logger = logging.getLogger(__name__)
 
 
 class BasemapMixin:
@@ -67,7 +71,7 @@ class BasemapMixin:
                         try:
                             _plot.remove()
                         except Exception:
-                            pass
+                            logger.debug("Error ignored", exc_info=True)
                     self.basemap_image_plots = []
             
             # Ensure view limits are stored for preservation
@@ -95,7 +99,7 @@ class BasemapMixin:
                     try:
                         self.noaa_charts_image_plot.remove()
                     except Exception:
-                        pass
+                        logger.debug("Error ignored", exc_info=True)
                     self.noaa_charts_image_plot = None
                 self.canvas.draw_idle()
                 if hasattr(self, "_sync_maplibre_web_layers"):
@@ -131,13 +135,13 @@ class BasemapMixin:
                         try:
                             _plot.remove()
                         except Exception:
-                            pass
+                            logger.debug("Error ignored", exc_info=True)
                     self.eez_image_plots = []
                 if hasattr(self, 'eez_image_plot') and self.eez_image_plot is not None:
                     try:
                         self.eez_image_plot.remove()
                     except Exception:
-                        pass
+                        logger.debug("Error ignored", exc_info=True)
                     self.eez_image_plot = None
                 self.canvas.draw_idle()
             else:
@@ -186,7 +190,7 @@ class BasemapMixin:
                 self._save_last_shapefile_dir()
             self.last_used_dir = selected_dir
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)
 
         try:
             self._append_visualization_shapefile_data(shapefile_path)
@@ -303,6 +307,7 @@ class BasemapMixin:
         try:
             return dict(geom)
         except Exception:
+            logger.debug("Error ignored", exc_info=True)
             return None
 
     def _extract_visualization_geometries(self, geom):
@@ -315,6 +320,7 @@ class BasemapMixin:
             try:
                 geom = dict(geom)
             except Exception:
+                logger.debug("Error ignored", exc_info=True)
                 return []
         geom_type = geom.get("type")
         coords = geom.get("coordinates")
@@ -391,7 +397,7 @@ class BasemapMixin:
             try:
                 artist.remove()
             except Exception:
-                pass
+                logger.debug("Error ignored", exc_info=True)
         plots = [
             artist for artist in (getattr(self, "basemap_image_plots", None) or [])
             if id(artist) not in removed
@@ -439,7 +445,7 @@ class BasemapMixin:
                     try:
                         _plot.remove()
                     except Exception:
-                        pass
+                        logger.debug("Error ignored", exc_info=True)
                 self.basemap_image_plots = []
 
             # Keep request bounds valid for Web Mercator and ArcGIS tiling.
@@ -514,6 +520,7 @@ class BasemapMixin:
                             img = Image.open(BytesIO(img_data))
                             tiles.append((tx, ty, img))
                     except Exception:
+                        logger.debug("Error ignored", exc_info=True)
                         continue
             if not tiles:
                 return
@@ -570,7 +577,7 @@ class BasemapMixin:
                 try:
                     self.basemap_image_plot.remove()
                 except Exception:
-                    pass
+                    logger.debug("Error ignored", exc_info=True)
                 self.basemap_image_plot = None
             base_extent = [lon_min, lon_max, lat_min, lat_max]
 
@@ -708,7 +715,7 @@ class BasemapMixin:
                 try:
                     self.noaa_charts_image_plot.remove()
                 except Exception:
-                    pass
+                    logger.debug("Error ignored", exc_info=True)
             current_aspect = self.ax.get_aspect()
             current_xlim_before = self.ax.get_xlim()
             current_ylim_before = self.ax.get_ylim()
@@ -806,13 +813,13 @@ class BasemapMixin:
                     try:
                         _plot.remove()
                     except Exception:
-                        pass
+                        logger.debug("Error ignored", exc_info=True)
                 self.eez_image_plots = []
             if hasattr(self, 'eez_image_plot') and self.eez_image_plot is not None:
                 try:
                     self.eez_image_plot.remove()
                 except Exception:
-                    pass
+                    logger.debug("Error ignored", exc_info=True)
             current_aspect = self.ax.get_aspect()
             current_xlim_before = self.ax.get_xlim()
             current_ylim_before = self.ax.get_ylim()
@@ -889,4 +896,5 @@ class BasemapMixin:
             self._eez_point_query_cache[cache_key] = geoname
             return geoname
         except Exception:
+            logger.debug("Error ignored", exc_info=True)
             return None

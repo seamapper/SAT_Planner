@@ -3,9 +3,13 @@ Profile plots: elevation/slope along crossline, pitch line, roll line, line plan
 _get_profile_data_from_geotiff, _draw_crossline_profile, _draw_pitch_line_profile,
 _draw_roll_line_profile, _draw_current_profile.
 """
+import logging
 import numpy as np
 
 from sat_planner.constants import pyproj, PLANNING_PLACEHOLDER_TEXT
+
+
+logger = logging.getLogger(__name__)
 
 
 class ProfilesMixin:
@@ -215,7 +219,7 @@ class ProfilesMixin:
             try:
                 info.set_visible(False)
             except Exception:
-                pass
+                logger.debug("Error ignored", exc_info=True)
         if hasattr(self, "_push_maplibre_hover"):
             self._push_maplibre_hover()
         if was_visible:
@@ -643,7 +647,7 @@ class ProfilesMixin:
                 try:
                     self.profile_info_text.set_visible(False)
                 except Exception:
-                    pass
+                    logger.debug("Error ignored", exc_info=True)
                 self.profile_info_text = None
             self._show_profile_planning_placeholder()
             return

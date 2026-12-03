@@ -3,6 +3,7 @@ Survey file parsers: DDD, DMS, DMM, LNW (line and polyline).
 Shared by Calibration, Reference, and Line Planning import.
 Expects host to provide _show_message().
 """
+import logging
 import os
 import re
 
@@ -18,6 +19,9 @@ from sat_planner.utils_geo import degrees_sign
 # immediately followed by another letter so "UTM18North" or "UTM18Norway" still
 # match (they end with N + non-letter). 1-2 digit zone, case-insensitive.
 _UTM_FILENAME_PATTERN = re.compile(r"UTM(\d{1,2})([NS])(?![A-Za-z])", re.IGNORECASE)
+
+
+logger = logging.getLogger(__name__)
 
 
 def parse_utm_zone_from_filename(file_path):
@@ -687,6 +691,7 @@ class SurveyParsersMixin:
                         try:
                             geom = dict(geom)
                         except Exception:
+                            logger.debug("Error ignored", exc_info=True)
                             continue
                     if source_crs:
                         try:
@@ -706,6 +711,7 @@ class SurveyParsersMixin:
                             try:
                                 geom = dict(geom)
                             except Exception:
+                                logger.debug("Error ignored", exc_info=True)
                                 continue
                     geoms_out.append(geom)
             return geoms_out
@@ -751,10 +757,12 @@ class SurveyParsersMixin:
             try:
                 return geom.__geo_interface__
             except Exception:
+                logger.debug("Error ignored", exc_info=True)
                 return None
         try:
             return dict(geom)
         except Exception:
+            logger.debug("Error ignored", exc_info=True)
             return None
 
     @classmethod
@@ -943,6 +951,7 @@ class SurveyParsersMixin:
         try:
             transformer = pyproj.Transformer.from_crs("EPSG:4326", utm_crs, always_xy=True)
         except Exception:
+            logger.debug("Error ignored", exc_info=True)
             return False
         with open(file_path, "w", encoding="utf-8") as f:
             f.write("LNW 1.0\n")
@@ -955,6 +964,7 @@ class SurveyParsersMixin:
                         easting, northing = transformer.transform(lon, lat)
                         utm_pts.append((easting, northing))
                     except Exception:
+                        logger.debug("Error ignored", exc_info=True)
                         return False
                 f.write(f"LIN {len(utm_pts)}\n")
                 for easting, northing in utm_pts:

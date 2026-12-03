@@ -27,6 +27,7 @@ _shaded_relief_cmap_label, _load_slope_overlay_bands, _save_slope_overlay_bands,
 _load_depth_overlay_bands, _save_depth_overlay_bands,
 _add_geotiff_viz_params_to_params, _apply_geotiff_viz_params_from_params.
 """
+import logging
 import json
 import os
 
@@ -37,6 +38,9 @@ from sat_planner.constants import (
     DEFAULT_SLOPE_OVERLAY_BANDS,
     SHADED_RELIEF_CMAP_OPTIONS,
 )
+
+
+logger = logging.getLogger(__name__)
 
 
 class ConfigMixin:
@@ -86,7 +90,7 @@ class ConfigMixin:
                 if 'last_used_dir' in config and os.path.isdir(config['last_used_dir']):
                     self.last_used_dir = config['last_used_dir']
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)
 
     def _save_last_used_dir(self):
         try:
@@ -94,7 +98,7 @@ class ConfigMixin:
             config['last_used_dir'] = self.last_used_dir
             self._write_config(config)
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)
 
     def _load_last_overview_dir(self):
         try:
@@ -104,7 +108,7 @@ class ConfigMixin:
                 if folder and os.path.isdir(folder):
                     self.last_overview_dir = folder
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)
 
     def _save_last_overview_dir(self):
         try:
@@ -112,7 +116,7 @@ class ConfigMixin:
             config['last_overview_dir'] = self.last_overview_dir
             self._write_config(config)
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)
 
     def _load_last_geotiff_dir(self):
         try:
@@ -121,7 +125,7 @@ class ConfigMixin:
                 if 'last_geotiff_dir' in config and os.path.isdir(config['last_geotiff_dir']):
                     self.last_geotiff_dir = config['last_geotiff_dir']
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)
 
     def _save_last_geotiff_dir(self):
         try:
@@ -129,7 +133,7 @@ class ConfigMixin:
             config['last_geotiff_dir'] = self.last_geotiff_dir
             self._write_config(config)
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)
 
     def _load_last_backscatter_dir(self):
         try:
@@ -138,7 +142,7 @@ class ConfigMixin:
                 if 'last_backscatter_dir' in config and os.path.isdir(config['last_backscatter_dir']):
                     self.last_backscatter_dir = config['last_backscatter_dir']
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)
 
     def _save_last_backscatter_dir(self):
         try:
@@ -146,7 +150,7 @@ class ConfigMixin:
             config['last_backscatter_dir'] = self.last_backscatter_dir
             self._write_config(config)
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)
 
     def _load_last_backscatter_import_dir(self):
         try:
@@ -155,7 +159,7 @@ class ConfigMixin:
                 if 'last_backscatter_import_dir' in config and os.path.isdir(config['last_backscatter_import_dir']):
                     self.last_backscatter_import_dir = config['last_backscatter_import_dir']
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)
 
     def _save_last_backscatter_import_dir(self):
         try:
@@ -163,7 +167,7 @@ class ConfigMixin:
             config['last_backscatter_import_dir'] = self.last_backscatter_import_dir
             self._write_config(config)
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)
 
     def _load_last_backscatter_export_dir(self):
         try:
@@ -172,7 +176,7 @@ class ConfigMixin:
                 if 'last_backscatter_export_dir' in config and os.path.isdir(config['last_backscatter_export_dir']):
                     self.last_backscatter_export_dir = config['last_backscatter_export_dir']
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)
 
     def _save_last_backscatter_export_dir(self):
         try:
@@ -180,7 +184,7 @@ class ConfigMixin:
             config['last_backscatter_export_dir'] = self.last_backscatter_export_dir
             self._write_config(config)
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)
 
     def _load_last_survey_params_dir(self):
         try:
@@ -189,7 +193,7 @@ class ConfigMixin:
                 if 'last_survey_params_dir' in config and os.path.isdir(config['last_survey_params_dir']):
                     self.last_survey_params_dir = config['last_survey_params_dir']
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)
 
     def _save_last_survey_params_dir(self):
         try:
@@ -197,7 +201,7 @@ class ConfigMixin:
             config['last_survey_params_dir'] = self.last_survey_params_dir
             self._write_config(config)
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)
 
     def _load_last_export_dir(self):
         try:
@@ -206,7 +210,7 @@ class ConfigMixin:
                 if 'last_export_dir' in config and os.path.isdir(config['last_export_dir']):
                     self.last_export_dir = config['last_export_dir']
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)
 
     def _save_last_export_dir(self):
         try:
@@ -214,7 +218,7 @@ class ConfigMixin:
             config['last_export_dir'] = self.last_export_dir
             self._write_config(config)
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)
 
     def _load_last_ref_import_dir(self):
         try:
@@ -223,7 +227,7 @@ class ConfigMixin:
                 if 'last_ref_import_dir' in config and os.path.isdir(config['last_ref_import_dir']):
                     self.last_ref_import_dir = config['last_ref_import_dir']
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)
 
     def _save_last_ref_import_dir(self):
         try:
@@ -231,7 +235,7 @@ class ConfigMixin:
             config['last_ref_import_dir'] = self.last_ref_import_dir
             self._write_config(config)
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)
 
     def _load_last_line_import_dir(self):
         try:
@@ -240,7 +244,7 @@ class ConfigMixin:
                 if 'last_line_import_dir' in config and os.path.isdir(config['last_line_import_dir']):
                     self.last_line_import_dir = config['last_line_import_dir']
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)
 
     def _save_last_line_import_dir(self):
         try:
@@ -248,7 +252,7 @@ class ConfigMixin:
             config['last_line_import_dir'] = self.last_line_import_dir
             self._write_config(config)
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)
 
     def _load_last_perf_import_dir(self):
         try:
@@ -257,7 +261,7 @@ class ConfigMixin:
                 if 'last_perf_import_dir' in config and os.path.isdir(config['last_perf_import_dir']):
                     self.last_perf_import_dir = config['last_perf_import_dir']
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)
 
     def _save_last_perf_import_dir(self):
         try:
@@ -265,7 +269,7 @@ class ConfigMixin:
             config['last_perf_import_dir'] = self.last_perf_import_dir
             self._write_config(config)
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)
 
     def _load_last_adcp_import_dir(self):
         try:
@@ -274,7 +278,7 @@ class ConfigMixin:
                 if 'last_adcp_import_dir' in config and os.path.isdir(config['last_adcp_import_dir']):
                     self.last_adcp_import_dir = config['last_adcp_import_dir']
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)
 
     def _save_last_adcp_import_dir(self):
         try:
@@ -282,7 +286,7 @@ class ConfigMixin:
             config['last_adcp_import_dir'] = self.last_adcp_import_dir
             self._write_config(config)
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)
 
     def _load_last_shapefile_dir(self):
         try:
@@ -291,7 +295,7 @@ class ConfigMixin:
                 if 'last_shapefile_dir' in config and os.path.isdir(config['last_shapefile_dir']):
                     self.last_shapefile_dir = config['last_shapefile_dir']
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)
 
     def _save_last_shapefile_dir(self):
         try:
@@ -299,7 +303,7 @@ class ConfigMixin:
             config['last_shapefile_dir'] = self.last_shapefile_dir
             self._write_config(config)
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)
 
     def _load_export_type_options(self):
         try:
@@ -341,7 +345,7 @@ class ConfigMixin:
             }
             self._write_config(config)
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)
 
     def _default_gmrt_import_options(self):
         return {
@@ -413,7 +417,7 @@ class ConfigMixin:
             config["gmrt_import_options"] = normalized
             self._write_config(config)
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)
 
     def _default_vert_exag_table(self):
         return [
@@ -527,7 +531,7 @@ class ConfigMixin:
             config["show_map_colorbar"] = bool(getattr(self, "show_map_colorbar_var", False))
             self._write_config(config)
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)
 
     def _startup_layer_visibility(self, overview=False):
         if overview:
@@ -663,7 +667,7 @@ class ConfigMixin:
             config["show_map_legend"] = bool(getattr(self, "show_map_legend_var", False))
             self._write_config(config)
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)
 
     def _load_show_point_labels(self):
         """On-screen waypoint labels. Missing config means on."""
@@ -687,7 +691,7 @@ class ConfigMixin:
             config["show_point_labels"] = bool(getattr(self, "show_point_labels_var", True))
             self._write_config(config)
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)
 
     def _load_show_line_labels(self):
         """Names drawn along survey lines. Missing config means off."""
@@ -711,7 +715,7 @@ class ConfigMixin:
             config["show_line_labels"] = bool(getattr(self, "show_line_labels_var", False))
             self._write_config(config)
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)
 
     def _load_show_overview_activity_time(self):
         """Time labels on overview activities. Missing config means off."""
@@ -735,7 +739,7 @@ class ConfigMixin:
             config["show_overview_activity_time"] = bool(getattr(self, "show_overview_activity_time_var", False))
             self._write_config(config)
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)
 
     def _load_high_res_display(self):
         """Larger on-screen depth picture. Missing config means on."""
@@ -759,7 +763,7 @@ class ConfigMixin:
             config["high_res_display"] = bool(getattr(self, "high_res_screenshot_var", True))
             self._write_config(config)
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)
 
     def _save_shaded_relief_cmap(self):
         try:
@@ -769,7 +773,7 @@ class ConfigMixin:
             )
             self._write_config(config)
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)
 
     def _add_shaded_relief_cmap_to_params(self, params):
         if isinstance(params, dict):
@@ -865,7 +869,7 @@ class ConfigMixin:
             config["slope_overlay_opacity"] = opacity
             self._write_config(config)
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)
 
     def _save_slope_overlay_bands(self):
         try:
@@ -1001,7 +1005,7 @@ class ConfigMixin:
             config["depth_overlay_opacity"] = opacity
             self._write_config(config)
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)
 
     def _save_depth_overlay_bands(self):
         try:
@@ -1099,4 +1103,4 @@ class ConfigMixin:
             config["vert_exag_table"] = self._normalize_vert_exag_table(table)
             self._write_config(config)
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)

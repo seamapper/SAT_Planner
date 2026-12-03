@@ -2,7 +2,11 @@
 Pure geometry/coordinate utilities for SAT Planner.
 No Qt or app state; safe to unit test.
 """
+import logging
 import math
+
+
+logger = logging.getLogger(__name__)
 
 
 def degrees_sign(degrees):
@@ -102,6 +106,7 @@ def decimal_degrees_to_ddm(decimal_deg, is_latitude=True, decimal_places=3):
         minutes_str = f"{minutes_int:02d}.{frac_units:0{decimal_places}d}"
         return f"{degrees:0{degrees_width}d}°{minutes_str}'{direction}"
     except Exception:
+        logger.debug("Error ignored", exc_info=True)
         return f"{decimal_deg:.6f}"
 
 
@@ -136,4 +141,5 @@ def decimal_degrees_to_dms_string(decimal_deg, is_latitude=True, decimals_second
             seconds_str = f"{seconds:.{decimals_seconds}f}"
         return f"{degrees:0{degrees_width}d}°{minutes:02d}'{seconds_str}\"{direction}"
     except Exception:
+        logger.debug("Error ignored", exc_info=True)
         return f"{decimal_deg:.6f}"

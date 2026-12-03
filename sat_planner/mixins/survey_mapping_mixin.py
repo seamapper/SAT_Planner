@@ -1,6 +1,7 @@
 """
 Survey tab: draw a line, move its vertices, then add parallel offset lines.
 """
+import logging
 import csv
 import datetime
 import json
@@ -40,6 +41,9 @@ try:
     from .survey_parsers_mixin import UTMZoneDialog
 except ImportError:
     UTMZoneDialog = None
+
+
+logger = logging.getLogger(__name__)
 
 
 class SurveyMappingMixin:
@@ -843,6 +847,7 @@ class SurveyMappingMixin:
                 return [line]
             hit = shape.intersection(polygon)
         except Exception:
+            logger.debug("Error ignored", exc_info=True)
             return [line]
         parts = []
         if hit.is_empty:
@@ -862,7 +867,7 @@ class SurveyMappingMixin:
             from shapely.geometry import Point as ShapelyPoint
             parts.sort(key=lambda piece: shape.project(ShapelyPoint(piece[0][1], piece[0][0])))
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)
         return parts
 
     def _survey_clipped_line(self, points):
@@ -965,10 +970,12 @@ class SurveyMappingMixin:
             try:
                 import pyproj as module
             except Exception:
+                logger.debug("Error ignored", exc_info=True)
                 return None
         try:
             return module.Geod(ellps="WGS84")
         except Exception:
+            logger.debug("Error ignored", exc_info=True)
             return None
 
     def _survey_centerline_meters(self):
@@ -981,6 +988,7 @@ class SurveyMappingMixin:
             try:
                 _azimuth, _back, distance = geod.inv(lon1, lat1, lon2, lat2)
             except Exception:
+                logger.debug("Error ignored", exc_info=True)
                 continue
             if distance >= 0.5:
                 total += float(distance)
@@ -1062,6 +1070,7 @@ class SurveyMappingMixin:
                 return []
             lon, lat, _back = geod.fwd(start[1], start[0], (azimuth + 180.0) % 360.0, lead_m)
         except Exception:
+            logger.debug("Error ignored", exc_info=True)
             return []
         lead = (float(lat), float(lon))
         pieces = self._survey_mask_pieces([lead, start])
@@ -1757,6 +1766,7 @@ class SurveyMappingMixin:
         try:
             azimuth, _back, distance = geod.inv(start[1], start[0], end[1], end[0])
         except Exception:
+            logger.debug("Error ignored", exc_info=True)
             return 0.0, 0.0
         if distance != distance:
             return 0.0, 0.0
@@ -1918,6 +1928,7 @@ class SurveyMappingMixin:
                 try:
                     azimuth, _back, distance = geod.inv(lon1, lat1, lon2, lat2)
                 except Exception:
+                    logger.debug("Error ignored", exc_info=True)
                     continue
                 segment_distances.append(float(distance))
                 headings.append(float(azimuth) % 360.0)
@@ -2307,6 +2318,7 @@ class SurveyMappingMixin:
             if polygon.is_empty or polygon.geom_type != "Polygon":
                 return
         except Exception:
+            logger.debug("Error ignored", exc_info=True)
             return
         schema = {"geometry": "Polygon", "properties": {"name": "str"}}
         feature = {"geometry": _shapely_mapping(polygon), "properties": {"name": "mask"}}
@@ -2318,7 +2330,7 @@ class SurveyMappingMixin:
                     collection.writerecords([feature])
                 note(path)
             except Exception:
-                pass
+                logger.debug("Error ignored", exc_info=True)
         if export_gpkg:
             path = os.path.join(export_dir, f"{export_name}.gpkg")
             try:
@@ -2331,7 +2343,7 @@ class SurveyMappingMixin:
                 if not existed:
                     note(path)
             except Exception:
-                pass
+                logger.debug("Error ignored", exc_info=True)
 
     def _survey_centerline_from_settings(self, settings):
         """The drawn line saved with an export. The numbered plan does not identify it."""

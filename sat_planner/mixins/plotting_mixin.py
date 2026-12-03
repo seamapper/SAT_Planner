@@ -1,6 +1,7 @@
 """
 Survey plan plotting: generate plan, plot survey lines/GeoTIFF/contours, clear plot, colorbars.
 """
+import logging
 import math
 import os
 import textwrap
@@ -27,6 +28,9 @@ from sat_planner.constants import (
 )
 from sat_planner.utils_geo import decimal_degrees_to_ddm
 from sat_planner.utils_ui import get_about_program_info
+
+
+logger = logging.getLogger(__name__)
 
 
 class PlottingMixin:
@@ -148,7 +152,7 @@ class PlottingMixin:
                     zoom = min(0.55, (fig_w_px * 0.20) / img.shape[1])
                     children.append(OffsetImage(img, zoom=zoom))
             except Exception:
-                pass
+                logger.debug("Error ignored", exc_info=True)
 
         children.extend(
             [
@@ -199,15 +203,18 @@ class PlottingMixin:
 
     @staticmethod
     def _css_color(color):
-        try:
-            arr = np.asarray(color, dtype=float)
-            if arr.ndim >= 2:
-                color = arr.reshape(-1, arr.shape[-1])[0]
-        except Exception:
-            pass
+        # A per-point color array uses its first color. Names like "red" pass through.
+        if not isinstance(color, str):
+            try:
+                arr = np.asarray(color, dtype=float)
+                if arr.ndim >= 2:
+                    color = arr.reshape(-1, arr.shape[-1])[0]
+            except (TypeError, ValueError):
+                pass
         try:
             return to_hex(color)
         except Exception:
+            logger.debug("Error ignored", exc_info=True)
             return "#1f4e79"
 
     @staticmethod
@@ -620,7 +627,7 @@ class PlottingMixin:
             try:
                 text.remove()
             except Exception:
-                pass
+                logger.debug("Error ignored", exc_info=True)
         if not getattr(self, "show_line_labels_var", False):
             return
         for line in ax.get_lines():
@@ -874,6 +881,7 @@ class PlottingMixin:
             canvas.draw()
             renderer = canvas.get_renderer()
         except Exception:
+            logger.debug("Error ignored", exc_info=True)
             return
 
         def _figure_bbox(artist):
@@ -882,6 +890,7 @@ class PlottingMixin:
                     return None
                 bbox = artist.get_window_extent(renderer).transformed(figure.transFigure.inverted())
             except Exception:
+                logger.debug("Error ignored", exc_info=True)
                 return None
             if bbox.width <= 0 or bbox.height <= 0:
                 return None
@@ -958,7 +967,7 @@ class PlottingMixin:
         try:
             parent._set_position(original)
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)
         setattr(self, attr, None)
         horizontal = orientation == "horizontal"
         # Wide enough for the degree-minute labels. The bar thickness stays aspect=40.
@@ -1292,7 +1301,7 @@ class PlottingMixin:
                     artist.set_visible(False)
                     hidden.append(artist)
             except Exception:
-                pass
+                logger.debug("Error ignored", exc_info=True)
 
         for artist in list(ax.lines) + list(ax.texts) + list(ax.patches) + list(getattr(ax, "artists", ())):
             hide(artist)
@@ -1346,7 +1355,7 @@ class PlottingMixin:
                 try:
                     artist.set_visible(True)
                 except Exception:
-                    pass
+                    logger.debug("Error ignored", exc_info=True)
         if not payload.startswith(b"\x89PNG"):
             return "", None
         xlim = ax.get_xlim()
@@ -1416,7 +1425,7 @@ class PlottingMixin:
             try:
                 artist.remove()
             except Exception:
-                pass
+                logger.debug("Error ignored", exc_info=True)
         self._travel_direction_arrow_artists = []
 
     def _set_travel_direction_arrows_visible(self, visible):
@@ -1426,7 +1435,7 @@ class PlottingMixin:
             try:
                 artist.set_visible(bool(visible))
             except Exception:
-                pass
+                logger.debug("Error ignored", exc_info=True)
         if hasattr(self, "canvas") and artists:
             self.canvas.draw_idle()
         return bool(artists)
@@ -2148,7 +2157,7 @@ class PlottingMixin:
                 colorbar.ax.set_ylim(low, high)
             colorbar.ax.margins(0)
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)
 
     def _label_colorbar_to_data_range(self, colorbar, vmin, vmax):
         """Label a scale from the depths that are colored, not a wider round range."""
@@ -2164,6 +2173,7 @@ class PlottingMixin:
             colorbar.set_ticks(ticks)
             colorbar.set_ticklabels(labels)
         except Exception:
+            logger.debug("Error ignored", exc_info=True)
             return
         self._lock_colorbar_to_range(colorbar, low, high)
 
@@ -2639,7 +2649,7 @@ class PlottingMixin:
                             for collection in self.contour_plot.collections:
                                 collection.remove()
                         except Exception:
-                            pass
+                            logger.debug("Error ignored", exc_info=True)
                         self.contour_plot = None
             else:
                 # Remove contours if checkbox is disabled or no GeoTIFF loaded
@@ -2648,7 +2658,7 @@ class PlottingMixin:
                         for collection in self.contour_plot.collections:
                             collection.remove()
                     except Exception:
-                        pass
+                        logger.debug("Error ignored", exc_info=True)
                     self.contour_plot = None
 
             # Plot slope overlay if enabled
@@ -2660,7 +2670,7 @@ class PlottingMixin:
                         try:
                             self.slope_overlay_image_plot.remove()
                         except Exception:
-                            pass
+                            logger.debug("Error ignored", exc_info=True)
                         self.slope_overlay_image_plot = None
 
                     # Calculate slope in degrees (same method as used for slope display mode)
@@ -2741,7 +2751,7 @@ class PlottingMixin:
                         try:
                             self.slope_overlay_image_plot.remove()
                         except Exception:
-                            pass
+                            logger.debug("Error ignored", exc_info=True)
                         self.slope_overlay_image_plot = None
             else:
                 # Remove slope overlay if checkbox is disabled or no GeoTIFF loaded
@@ -2749,7 +2759,7 @@ class PlottingMixin:
                     try:
                         self.slope_overlay_image_plot.remove()
                     except Exception:
-                        pass
+                        logger.debug("Error ignored", exc_info=True)
                     self.slope_overlay_image_plot = None
 
             # Plot depth overlay if enabled
@@ -2760,7 +2770,7 @@ class PlottingMixin:
                         try:
                             self.depth_overlay_image_plot.remove()
                         except Exception:
-                            pass
+                            logger.debug("Error ignored", exc_info=True)
                         self.depth_overlay_image_plot = None
 
                     depth_data = self.geotiff_data_array
@@ -2827,14 +2837,14 @@ class PlottingMixin:
                         try:
                             self.depth_overlay_image_plot.remove()
                         except Exception:
-                            pass
+                            logger.debug("Error ignored", exc_info=True)
                         self.depth_overlay_image_plot = None
             else:
                 if hasattr(self, 'depth_overlay_image_plot') and self.depth_overlay_image_plot is not None:
                     try:
                         self.depth_overlay_image_plot.remove()
                     except Exception:
-                        pass
+                        logger.debug("Error ignored", exc_info=True)
                     self.depth_overlay_image_plot = None
 
             # Backscatter analysis: magenta overlay for slope between Min and Max (degrees)
@@ -2850,7 +2860,7 @@ class PlottingMixin:
                         try:
                             self.backscatter_slope_areas_overlay_plot.remove()
                         except Exception:
-                            pass
+                            logger.debug("Error ignored", exc_info=True)
                         self.backscatter_slope_areas_overlay_plot = None
 
                     center_lat_geotiff = (self.geotiff_extent[2] + self.geotiff_extent[3]) / 2
@@ -2932,14 +2942,14 @@ class PlottingMixin:
                         try:
                             self.backscatter_slope_areas_overlay_plot.remove()
                         except Exception:
-                            pass
+                            logger.debug("Error ignored", exc_info=True)
                         self.backscatter_slope_areas_overlay_plot = None
             else:
                 if hasattr(self, 'backscatter_slope_areas_overlay_plot') and self.backscatter_slope_areas_overlay_plot is not None:
                     try:
                         self.backscatter_slope_areas_overlay_plot.remove()
                     except Exception:
-                        pass
+                        logger.debug("Error ignored", exc_info=True)
                     self.backscatter_slope_areas_overlay_plot = None
 
             # Plot main survey lines
@@ -3590,7 +3600,7 @@ class PlottingMixin:
                                 zorder=43,
                             )
                 except Exception:
-                    pass
+                    logger.debug("Error ignored", exc_info=True)
 
             self._draw_all_travel_direction_arrows()
 
@@ -3751,7 +3761,7 @@ class PlottingMixin:
                 try:
                     self.backscatter_stats_dialog.close()
                 except Exception:
-                    pass
+                    logger.debug("Error ignored", exc_info=True)
                 self.backscatter_stats_dialog = None
                 self.backscatter_stats_canvas = None
                 self.backscatter_stats_img_ax = None

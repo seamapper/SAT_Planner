@@ -7,6 +7,7 @@ Shared survey export writers. All CSV/TXT formats use the same row conventions:
 - Hypack LNW: lines = list of (line_name, points) with points = list of (lat, lon); written in UTM.
 - KML: lines = list of (line_name, points) with points = list of (lat, lon).
 """
+import logging
 import csv
 import datetime
 import glob
@@ -19,6 +20,9 @@ try:
 except ImportError:
     GEOSPATIAL_LIBS_AVAILABLE = False
     pyproj = None
+
+
+logger = logging.getLogger(__name__)
 
 
 def remove_export_file(path):
@@ -333,6 +337,7 @@ def write_lnw(path, lines, *, encoding='utf-8'):
     try:
         transformer = pyproj.Transformer.from_crs("EPSG:4326", utm_crs, always_xy=True)
     except Exception:
+        logger.debug("Error ignored", exc_info=True)
         return False
     remove_export_file(path)
     try:
@@ -347,6 +352,7 @@ def write_lnw(path, lines, *, encoding='utf-8'):
                         easting, northing = transformer.transform(lon, lat)
                         utm_pts.append((easting, northing))
                     except Exception:
+                        logger.debug("Error ignored", exc_info=True)
                         return False
                 f.write(f"LIN {len(utm_pts)}\n")
                 for easting, northing in utm_pts:
@@ -446,6 +452,7 @@ def composite_colorbar_png(map_png, colorbar_png, horizontal_png=None, *, max_di
             canvas.convert("RGB").save(buffer, format="PNG")
             return buffer.getvalue()
     except Exception:
+        logger.debug("Error ignored", exc_info=True)
         return map_png
 
 
@@ -479,6 +486,7 @@ def composite_legend_png(map_png, legend_png):
             base.convert("RGB").save(buffer, format="PNG")
             return buffer.getvalue()
     except Exception:
+        logger.debug("Error ignored", exc_info=True)
         return map_png
 
 
@@ -517,6 +525,7 @@ def write_png_fitted_to_page(
             page.save(low_path, format="PNG", optimize=True, dpi=(float(dpi), float(dpi)))
         return low_path
     except Exception:
+        logger.debug("Error ignored", exc_info=True)
         return None
 
 
@@ -571,6 +580,7 @@ def _write_low_resolution_png_from_file(path, *, low_max_dimension_px=EMAIL_LOW_
             im.save(low_path, format="PNG", optimize=True)
         return low_path
     except Exception:
+        logger.debug("Error ignored", exc_info=True)
         return None
 
 

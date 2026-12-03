@@ -17,6 +17,7 @@ original combined GeoTIFF after inspecting the result.
 """
 from __future__ import annotations
 
+import logging
 import os
 from dataclasses import dataclass
 from typing import Callable, Optional
@@ -33,6 +34,9 @@ try:
     import rasterio
 except ImportError:
     rasterio = None
+
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -119,7 +123,7 @@ def split_topo_bathy(src_path: str, *, log: Optional[Callable[[str], None]] = No
             try:
                 log(msg)
             except Exception:
-                pass
+                logger.debug("Error ignored", exc_info=True)
 
     if rasterio is None:
         return SplitResult(error="rasterio is required to split GMRT grids; not installed.")
@@ -147,6 +151,7 @@ def split_topo_bathy(src_path: str, *, log: Optional[Callable[[str], None]] = No
             with rasterio.open(bathy_file, "w", **profile) as dst:
                 dst.write(bathy_data.astype(np.float32), 1)
     except Exception as exc:
+        logger.debug("Error ignored", exc_info=True)
         return SplitResult(error=f"Error splitting grid: {exc}")
 
     result = SplitResult(topo_path=topo_file, bathy_path=bathy_file)

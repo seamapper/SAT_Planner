@@ -7,6 +7,7 @@ onto this map from the matplotlib axes after each redraw. World imagery is a
 remote tile layer. NOAA ENC charts are the same Maritime Chart Service export
 the desktop app already uses, served here as {z}/{x}/{y} tiles.
 """
+import logging
 import base64
 import json
 import math
@@ -48,6 +49,9 @@ _MERCATOR_LIMIT = 20037508.342789244
 _TRANSPARENT_PNG = base64.b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVQI12NgAAIAAAUAAeImBZsAAAAASUVORK5CYII="
 )
+
+
+logger = logging.getLogger(__name__)
 
 
 def _asset_dir():
@@ -504,7 +508,7 @@ class MapLibreView(QWebEngineView):
                 self._last_capture_includes_overlays = False
                 return base64.b64decode(payload.split(",", 1)[1])
             except Exception:
-                pass
+                logger.debug("Error ignored", exc_info=True)
         self._last_capture_includes_overlays = True
         return self._grab_widget_png()
 

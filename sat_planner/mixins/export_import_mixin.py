@@ -2,6 +2,7 @@
 Export/import: save/load survey parameters (JSON), export survey files (CSV, Shapefile, GeoJSON, etc.).
 _save_survey_parameters, _load_survey_parameters, _load_survey_parameters_dialog, _export_survey_files.
 """
+import logging
 import csv
 import datetime
 import json
@@ -44,6 +45,9 @@ try:
     from rasterio.windows import from_bounds as window_from_bounds
 except ImportError:
     window_from_bounds = None
+
+
+logger = logging.getLogger(__name__)
 
 
 class ExportImportMixin:
@@ -224,7 +228,7 @@ class ExportImportMixin:
                     return int(data)
                 return int(float(combo.currentText().replace("m", "").strip()))
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)
         opts = getattr(self, "gmrt_import_options", None) or {}
         try:
             return int(float(opts.get("cell_size_m", defaults.get("cell_size_m", 60))))
@@ -370,6 +374,7 @@ class ExportImportMixin:
                 lon1 = center_x + new_width / 2.0
             return (lon0, lon1, lat0, lat1)
         except Exception:
+            logger.debug("Error ignored", exc_info=True)
             return None
 
     def _gmrt_download_extent_from_points(self, points, prefix=None):
@@ -495,7 +500,7 @@ class ExportImportMixin:
                 )
                 acc_export_default = f"acc_depth0m_cross{cross}deg"
             except Exception:
-                pass
+                logger.debug("Error ignored", exc_info=True)
         self.export_name_entry = self._create_export_name_page(
             self.shared_export_name_stack, acc_export_default
         )
@@ -1071,6 +1076,7 @@ class ExportImportMixin:
                 with rasterio.open(path) as opened:
                     return self._geotiff_cell_size_meters_int_from_dataset(opened)
             except Exception:
+                logger.debug("Error ignored", exc_info=True)
                 return None
         return self._geotiff_cell_size_meters_int_from_dataset(ds)
 
@@ -1100,6 +1106,7 @@ class ExportImportMixin:
                 return None
             return max(1, int(round(cell_m)))
         except Exception:
+            logger.debug("Error ignored", exc_info=True)
             return None
 
     def _path_for_params_sidecar(self, path, base_dir=None):
@@ -1114,6 +1121,7 @@ class ExportImportMixin:
         try:
             abs_path = os.path.abspath(path)
         except Exception:
+            logger.debug("Error ignored", exc_info=True)
             return path
         if base_dir:
             try:
@@ -1121,7 +1129,7 @@ class ExportImportMixin:
                 if os.path.normcase(os.path.dirname(abs_path)) == os.path.normcase(abs_base):
                     return os.path.basename(abs_path)
             except Exception:
-                pass
+                logger.debug("Error ignored", exc_info=True)
         return abs_path
 
     def _resolve_export_params_geotiff_path(self, exported_geotiff_path=None, export_dir=None):
@@ -1179,6 +1187,7 @@ class ExportImportMixin:
                 try:
                     return os.path.abspath(candidate)
                 except Exception:
+                    logger.debug("Error ignored", exc_info=True)
                     return candidate
         if os.path.isabs(stored_path):
             return stored_path
@@ -1279,7 +1288,7 @@ class ExportImportMixin:
                 bottom = max(bottom, min(grid_bottom, grid_top))
                 top = min(top, max(grid_bottom, grid_top))
             except Exception:
-                pass
+                logger.debug("Error ignored", exc_info=True)
             if right <= left or top <= bottom:
                 return False
 
@@ -1440,7 +1449,7 @@ class ExportImportMixin:
                 try:
                     self.contour_interval_entry.setText(f"{float(params.get('contour_interval_m')):g}")
                 except Exception:
-                    pass
+                    logger.debug("Error ignored", exc_info=True)
 
             self._apply_geotiff_viz_params_from_params(params)
 
@@ -1461,7 +1470,7 @@ class ExportImportMixin:
                     if hasattr(self, '_reload_geotiff_at_current_zoom'):
                         self._reload_geotiff_at_current_zoom()
             except Exception:
-                pass
+                logger.debug("Error ignored", exc_info=True)
 
             try:
                 if (
@@ -1472,7 +1481,7 @@ class ExportImportMixin:
                     # Requires an already-loaded bathymetry grid (geotiff_data_array / extent).
                     self._load_backscatter_geotiff_from_path(backscatter_geotiff_path)
             except Exception:
-                pass
+                logger.debug("Error ignored", exc_info=True)
 
             if hasattr(self, "_maybe_load_topography_geotiff"):
                 self._maybe_load_topography_geotiff(params.get("topography_geotiff_path"), params_dir)
@@ -2305,7 +2314,7 @@ class ExportImportMixin:
                 if ll is not None and hasattr(ll, "text"):
                     pmeta["line_length_m_label"] = ll.text().strip()
             except Exception:
-                pass
+                logger.debug("Error ignored", exc_info=True)
             self._add_geotiff_viz_params_to_params(pmeta)
             export_utils.remove_export_file(json_metadata_path)
             with open(json_metadata_path, "w", encoding="utf-8") as f:

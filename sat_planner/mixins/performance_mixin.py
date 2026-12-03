@@ -2,6 +2,7 @@
 Performance tab behavior: swath ping-time calculations and pick-center field updates.
 """
 
+import logging
 import csv
 import json
 import os
@@ -25,6 +26,9 @@ except ImportError:
     UTMZoneDialog = None
 
 
+logger = logging.getLogger(__name__)
+
+
 class PerformanceMixin:
     """Mixin for Performance tab calculation and field helpers."""
 
@@ -37,6 +41,7 @@ class PerformanceMixin:
             # Supports either plain meters or "X m (Y km, Z nm)"
             return float(raw.split("m", 1)[0].strip())
         except Exception:
+            logger.debug("Error ignored", exc_info=True)
             return None
 
     def _performance_get_text(self, attr_name):
@@ -48,6 +53,7 @@ class PerformanceMixin:
             try:
                 return str(text_getter()).strip()
             except Exception:
+                logger.debug("Error ignored", exc_info=True)
                 return ""
         return ""
 
@@ -75,8 +81,8 @@ class PerformanceMixin:
             depth = float(self.performance_test_depth_entry.text().strip())
             swath_angle_deg = float(self.performance_swath_angle_entry.text().strip())
             sound_velocity = float(self.performance_sound_velocity_entry.text().strip())
-        except Exception:
-            return None
+        except ValueError:
+            return None  # a field is empty or not a number yet
 
         if depth <= 0 or sound_velocity <= 0:
             return None
@@ -887,7 +893,7 @@ class PerformanceMixin:
                 self._build_performance_export_basename(),
             )
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)
 
     def _apply_performance_assignments(self, assignments, imported_lines):
         """Build performance_test_lines_data and performance_bist_segments_data from dialog."""
@@ -943,6 +949,7 @@ class PerformanceMixin:
                 return swath_lines, bist_lines
             return swath_lines, []
         except Exception:
+            logger.debug("Error ignored", exc_info=True)
             return None, None
 
     def _try_parse_performance_geojson(self, geojson_data):
@@ -1143,7 +1150,7 @@ class PerformanceMixin:
                         else:
                             self.contour_interval_entry.setText(interval_text)
                     except Exception:
-                        pass
+                        logger.debug("Error ignored", exc_info=True)
                 self._apply_geotiff_viz_params_from_params(params)
                 gtp = params.get("geotiff_path")
                 if gtp and hasattr(self, "_resolve_import_sidecar_path"):
@@ -1171,7 +1178,7 @@ class PerformanceMixin:
                                 "performance_swell_direction_entry", f"{(fwd_az % 360):.1f}"
                             )
                 except Exception:
-                    pass
+                    logger.debug("Error ignored", exc_info=True)
                 if hasattr(self, "performance_export_name_entry"):
                     if not self.performance_export_name_entry.text().strip():
                         self._perf_set_deferred_field("performance_export_name_entry", base_name)
@@ -1219,7 +1226,7 @@ class PerformanceMixin:
             self._last_user_xlim = self.ax.get_xlim()
             self._last_user_ylim = self.ax.get_ylim()
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)
         if hasattr(self, "_draw_performance_profile"):
             self._draw_performance_profile()
 

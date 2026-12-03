@@ -1,6 +1,7 @@
 """
 Reference tab: survey lines validation, export/import, info text, reset, statistics.
 """
+import logging
 import os
 import csv
 import json
@@ -25,6 +26,9 @@ except ImportError:
     UTMZoneDialog = None
 
 
+logger = logging.getLogger(__name__)
+
+
 def _line_heading_degrees(geod, line):
     """Return forward azimuth (0-360) from first point to second point of a 2-point line."""
     if not line or len(line) < 2:
@@ -34,6 +38,7 @@ def _line_heading_degrees(geod, line):
         fwd_az, _, _ = geod.inv(lon1, lat1, lon2, lat2)
         return fwd_az % 360.0
     except Exception:
+        logger.debug("Error ignored", exc_info=True)
         return None
 
 
@@ -487,6 +492,7 @@ class ReferenceMixin:
 
             return min(lead_in, lead_out)
         except Exception:
+            logger.debug("Error ignored", exc_info=True)
             return None
 
     def _reference_role_from_name(self, line_name):
@@ -672,7 +678,7 @@ class ReferenceMixin:
                     try:
                         self.contour_interval_entry.setText(f"{float(params.get('contour_interval_m')):g}")
                     except Exception:
-                        pass
+                        logger.debug("Error ignored", exc_info=True)
                 try:
                     depth_val = params.get('central_point_depth_m')
                     if depth_val is not None:
@@ -719,7 +725,7 @@ class ReferenceMixin:
                             self.line_length_entry.clear()
                             self.line_length_entry.setText(f"{dist:.1f}")
                         except Exception:
-                            pass
+                            logger.debug("Error ignored", exc_info=True)
                     if self.survey_lines_data:
                         self.num_lines_entry.clear()
                         self.num_lines_entry.setText(str(len(self.survey_lines_data)))
@@ -733,7 +739,7 @@ class ReferenceMixin:
                             self.dist_between_lines_entry.clear()
                             self.dist_between_lines_entry.setText(f"{dist:.1f}")
                         except Exception:
-                            pass
+                            logger.debug("Error ignored", exc_info=True)
                     # Line Length and Separation multipliers from GeoTIFF depth at centroid (no metadata)
                     if (getattr(self, "geotiff_data_array", None) is not None
                             and hasattr(self, "_get_depth_at_point")
@@ -1167,7 +1173,7 @@ class ReferenceMixin:
                         try:
                             self.contour_interval_entry.setText(f"{float(params.get('contour_interval_m')):g}")
                         except Exception:
-                            pass
+                            logger.debug("Error ignored", exc_info=True)
 
                     if params.get('export_name'):
                         self.export_name_entry.clear()
@@ -1245,7 +1251,7 @@ class ReferenceMixin:
                                 self.line_length_entry.clear()
                                 self.line_length_entry.setText(f"{line_length:.1f}")
                             except Exception:
-                                pass
+                                logger.debug("Error ignored", exc_info=True)
 
                         # Count number of lines
                         if self.survey_lines_data:
@@ -1263,7 +1269,7 @@ class ReferenceMixin:
                                 self.dist_between_lines_entry.clear()
                                 self.dist_between_lines_entry.setText(f"{dist:.1f}")
                             except Exception:
-                                pass
+                                logger.debug("Error ignored", exc_info=True)
 
                     # No params sidecar: clear prior Central Pt Depth until sampled from a grid.
                     self._depth_at_picked_point = None
@@ -1500,6 +1506,7 @@ class ReferenceMixin:
             azimuth, _back, _distance = geod.inv(start[1], start[0], end[1], end[0])
             lon, lat, _back = geod.fwd(start[1], start[0], (azimuth + 180.0) % 360.0, lead_m)
         except Exception:
+            logger.debug("Error ignored", exc_info=True)
             return [start, end]
         return [(lat, lon), start, end]
 
@@ -1864,7 +1871,7 @@ class ReferenceMixin:
                         crossline_min_slope_deg = float(np.nanmin(slopes[finite_slopes]))
                         crossline_max_slope_deg = float(np.nanmax(slopes[finite_slopes]))
                 except Exception:
-                    pass
+                    logger.debug("Error ignored", exc_info=True)
             stats_text += (
                 f"Crossline Minimum Depth (m): {crossline_min_depth_m:.2f}\n"
                 if crossline_min_depth_m is not None else
@@ -2232,7 +2239,7 @@ class ReferenceMixin:
                     fwd_az, _back_az, _ = geod.inv(lon1, lat1, lon2, lat2)
                     return int(round(float(fwd_az) % 360))
             except Exception:
-                pass
+                logger.debug("Error ignored", exc_info=True)
 
         survey_lines = getattr(self, "survey_lines_data", None) or []
         if len(survey_lines) >= 2 and pyproj is not None:
@@ -2249,7 +2256,7 @@ class ReferenceMixin:
                 )
                 return int(round(float(crossline_azimuth) % 360))
             except Exception:
-                pass
+                logger.debug("Error ignored", exc_info=True)
 
         try:
             heading = float(self.heading_entry.text())
@@ -2275,7 +2282,7 @@ class ReferenceMixin:
         try:
             self.export_name_entry.setText(self._build_accuracy_export_basename())
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)
 
     def _regenerate_auto_accuracy_export_name(self):
         """Rebuild auto Export Name after Accuracy import when needed.
@@ -2323,6 +2330,7 @@ class ReferenceMixin:
         try:
             z = self._get_depth_at_point(lat, lon)
         except Exception:
+            logger.debug("Error ignored", exc_info=True)
             return
         try:
             zf = float(z)

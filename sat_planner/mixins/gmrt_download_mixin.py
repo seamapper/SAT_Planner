@@ -3,6 +3,7 @@ GMRT bathymetry grid download: prompt for save path, download GeoTIFF from GMRT 
 Reusable for Calibration, Reference, and Line Planning survey imports.
 Expects host to provide _show_message(), and optionally last_geotiff_dir, _load_geotiff_from_path(), set_*_info_text().
 """
+import logging
 import os
 import datetime
 
@@ -22,6 +23,9 @@ GMRT_GRIDSERVER_URL = "https://www.gmrt.org/services/GridServer"
 # the download (distinct from a real server / network failure so the UI can
 # show "cancelled by user" instead of an error popup).
 GMRT_CANCEL_SENTINEL = "__gmrt_cancelled_by_user__"
+
+
+logger = logging.getLogger(__name__)
 
 
 class GMRTDownloadWorker(QThread):
@@ -155,7 +159,7 @@ class GMRTDownloadMixin:
                     button.setStyleSheet(self._gmrt_active_button_orig_style)
                 button.setEnabled(True)
             except Exception:
-                pass
+                logger.debug("Error ignored", exc_info=True)
         self._gmrt_active_button = None
         self._gmrt_active_button_orig_text = None
         self._gmrt_active_button_orig_style = None
@@ -174,7 +178,7 @@ class GMRTDownloadMixin:
         try:
             worker.cancel()
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)
 
     def _download_gmrt_and_load(
         self,

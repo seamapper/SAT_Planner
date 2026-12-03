@@ -2,6 +2,7 @@
 ADCP tab: two-circle calibration planning (36 segments per circle, opposite directions).
 """
 
+import logging
 import csv
 import datetime
 import json
@@ -33,6 +34,9 @@ ADCP_DEFAULT_DIAMETER_M = 300.0
 ADCP_ACTIVE_BTN_STYLE = "QPushButton { color: rgb(255, 165, 0); font-weight: bold; }"
 
 
+logger = logging.getLogger(__name__)
+
+
 class AdcpMixin:
     """Mixin for ADCP calibration circle planning, import/export, and map interaction."""
 
@@ -42,7 +46,7 @@ class AdcpMixin:
             if d > 0 and np.isfinite(d):
                 return float(d)
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)
         return ADCP_DEFAULT_DIAMETER_M
 
     def _adcp_get_radius_m(self):
@@ -54,7 +58,7 @@ class AdcpMixin:
             if v >= 0 and np.isfinite(v):
                 return float(v)
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)
         return 6.0
 
     def _adcp_get_turn_time_min(self):
@@ -66,7 +70,7 @@ class AdcpMixin:
             if v >= 0 and np.isfinite(v):
                 return float(v)
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)
         return 5.0
 
     def _build_adcp_export_basename(self):

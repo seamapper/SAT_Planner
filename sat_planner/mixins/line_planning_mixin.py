@@ -2,6 +2,7 @@
 Line planning tab: draw/edit line, profile, export/import, set_line_info_text,
 reset, statistics, handle plot click and motion for line planning.
 """
+import logging
 import os
 import csv
 import json
@@ -27,6 +28,9 @@ try:
     from .survey_parsers_mixin import UTMZoneDialog
 except ImportError:
     UTMZoneDialog = None
+
+
+logger = logging.getLogger(__name__)
 
 
 class LinePlanningMixin:
@@ -727,6 +731,7 @@ class LinePlanningMixin:
             tree = ET.parse(file_path)
             root = tree.getroot()
         except Exception:
+            logger.debug("Error ignored", exc_info=True)
             return None
 
         points = []
@@ -919,7 +924,7 @@ class LinePlanningMixin:
                     if nan_cutoff is not None and hasattr(self, "_set_geotiff_nan_cutoff"):
                         self._set_geotiff_nan_cutoff(nan_cutoff, update_entry=True)
                 except Exception:
-                    pass
+                    logger.debug("Error ignored", exc_info=True)
                 try:
                     if "show_contours_var" in sidecar_params:
                         self.show_contours_var = bool(sidecar_params.get("show_contours_var"))
@@ -930,7 +935,7 @@ class LinePlanningMixin:
                     if sidecar_params.get("contour_interval_m") is not None and hasattr(self, "contour_interval_entry"):
                         self.contour_interval_entry.setText(f"{float(sidecar_params.get('contour_interval_m')):g}")
                 except Exception:
-                    pass
+                    logger.debug("Error ignored", exc_info=True)
                 self._apply_geotiff_viz_params_from_params(sidecar_params)
                 try:
                     gtp = sidecar_params.get("geotiff_path")
@@ -943,7 +948,7 @@ class LinePlanningMixin:
                             sidecar_params.get("topography_geotiff_path"), dir_name
                         )
                 except Exception:
-                    pass
+                    logger.debug("Error ignored", exc_info=True)
             if hasattr(self, 'line_export_name_entry'):
                 file_basename = os.path.splitext(os.path.basename(file_path))[0]
                 for suffix in ['_DDD', '_DMM', '_DM', '_DD', '_DMS', '.geojson', '.shp', '.lnw', '.gpx']:
@@ -960,7 +965,7 @@ class LinePlanningMixin:
                 self._last_user_xlim = self.ax.get_xlim()
                 self._last_user_ylim = self.ax.get_ylim()
             except Exception:
-                pass
+                logger.debug("Error ignored", exc_info=True)
             # Match manual draw: profile is not updated inside _plot_survey_plan
             if hasattr(self, '_draw_current_profile'):
                 self._draw_current_profile()

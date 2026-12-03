@@ -2,6 +2,7 @@
 Calibration tab: pitch/roll/heading lines, pick/edit modes, handle events,
 export/import cal survey files, set_cal_info_text, reset, statistics.
 """
+import logging
 import os
 import csv
 import json
@@ -30,6 +31,9 @@ except ImportError:
 _CAL_ASSIGNMENT_TO_COMBO = {'pitch': 1, 'roll': 2, 'heading1': 3, 'heading2': 4}
 
 
+logger = logging.getLogger(__name__)
+
+
 def _suggest_calibration_assignments_from_metadata(file_path, file_basename, num_lines):
     """If the file has point labels (PLS/PLE, RLS/RLE, H1S/H1E, H2S/H2E), return suggested {line_idx: role} or None.
     Only for *_DDD.txt, *_DMM.txt, *_DMS.txt. Supports 3 lines (pitch+headings; no roll) or 4 lines."""
@@ -42,6 +46,7 @@ def _suggest_calibration_assignments_from_metadata(file_path, file_basename, num
         with open(file_path, 'r', encoding='utf-8') as f:
             content = f.read()
     except Exception:
+        logger.debug("Error ignored", exc_info=True)
         return None
     lines = [line.strip() for line in content.replace('\r\n', '\n').replace('\r', '\n').split('\n') if line.strip()]
     # Each calibration line = 2 rows. First row's first token is start label (PLS, RLS, H1S, H2S).
@@ -93,6 +98,7 @@ def _suggest_calibration_assignments_from_geometry(imported_lines):
     try:
         geod = pyproj.Geod(ellps="WGS84")
     except Exception:
+        logger.debug("Error ignored", exc_info=True)
         return None
     # Compute for each line: length (m), orientation (0-180), midpoint (lat, lon)
     orientations = []
@@ -917,7 +923,7 @@ class CalibrationMixin:
                 if 'last_cal_import_dir' in config and os.path.isdir(config['last_cal_import_dir']):
                     self.last_cal_import_dir = config['last_cal_import_dir']
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)
 
     def _save_last_cal_import_dir(self):
         try:
@@ -925,7 +931,7 @@ class CalibrationMixin:
             config['last_cal_import_dir'] = self.last_cal_import_dir
             self._write_config(config)
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)
 
     def _clear_calibration_lines(self):
         self.pitch_line_points = []
@@ -1087,7 +1093,7 @@ class CalibrationMixin:
                     time_hours = dist / speed_m_per_h if speed_m_per_h > 0 else 0
                     time_minutes = time_hours * 60
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)
         try:
             if hasattr(self, 'roll_line_points') and len(self.roll_line_points) == 2:
                 (lat1, lon1), (lat2, lon2) = self.roll_line_points
@@ -1099,7 +1105,7 @@ class CalibrationMixin:
                     time_hours = dist / speed_m_per_h if speed_m_per_h > 0 else 0
                     time_minutes = time_hours * 60
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)
 
     def _reset_calibration_tab(self):
         self.pitch_line_points = []
@@ -1173,11 +1179,11 @@ class CalibrationMixin:
         try:
             self._plot_survey_plan(preserve_view_limits=True)
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)
         try:
             self._update_cal_line_times()
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)
 
     def _build_calibration_export_points(self, line_key, pts, geod, lead_in_m):
         """Return list of points with lead-in/out points inserted for export."""
@@ -1196,6 +1202,7 @@ class CalibrationMixin:
                 points.append((lo_lat, lo_lon))
             return points
         except Exception:
+            logger.debug("Error ignored", exc_info=True)
             return list(pts)
 
     def _export_cal_survey_files(self):
@@ -1979,10 +1986,10 @@ class CalibrationMixin:
                                 f"{float(params.get('contour_interval_m')):g}",
                             )
                         except Exception:
-                            pass
+                            logger.debug("Error ignored", exc_info=True)
                     self._apply_geotiff_viz_params_from_params(params)
                 except Exception:
-                    pass
+                    logger.debug("Error ignored", exc_info=True)
             elif imported_geojson_nan_cutoff is not None and hasattr(self, '_set_geotiff_nan_cutoff'):
                 self._set_geotiff_nan_cutoff(imported_geojson_nan_cutoff, update_entry=True)
             if imported_geojson_geotiff_path and hasattr(self, "_resolve_import_sidecar_path"):
@@ -2061,7 +2068,7 @@ class CalibrationMixin:
                 self._last_user_xlim = self.ax.get_xlim()
                 self._last_user_ylim = self.ax.get_ylim()
             except Exception:
-                pass
+                logger.debug("Error ignored", exc_info=True)
             if hasattr(self, '_draw_current_profile'):
                 self._draw_current_profile()
             elif hasattr(self, '_draw_pitch_line_profile'):
@@ -2312,7 +2319,7 @@ class CalibrationMixin:
                     stats_text += f"  Heading: {fwd_az % 360:.1f}°\n"
                     stats_text += f"  Reciprocal Heading: {back_az % 360:.1f}°\n"
                 except Exception:
-                    pass
+                    logger.debug("Error ignored", exc_info=True)
             pitch_pass_m = stats['pitch_line_distance_m'] + lead_in_m
             stats_text += f"  Distance (per pass incl. lead-in): {pitch_pass_m:.1f} m ({pitch_pass_m/1000.0:.3f} km, {pitch_pass_m/1852.0:.3f} nm)\n"
             stats_text += f"  Time (total): {stats['pitch_line_time_min']:.1f} min\n"
@@ -2338,7 +2345,7 @@ class CalibrationMixin:
                     stats_text += f"  Heading: {fwd_az % 360:.1f}°\n"
                     stats_text += f"  Reciprocal Heading: {back_az % 360:.1f}°\n"
                 except Exception:
-                    pass
+                    logger.debug("Error ignored", exc_info=True)
             roll_pass_m = stats['roll_line_distance_m'] + lead_in_m
             stats_text += f"  Distance (per pass incl. lead-in): {roll_pass_m:.1f} m ({roll_pass_m/1000.0:.3f} km, {roll_pass_m/1852.0:.3f} nm)\n"
             stats_text += f"  Time (total): {stats['roll_line_time_min']:.1f} min\n"
@@ -2363,7 +2370,7 @@ class CalibrationMixin:
                     fwd_az, _back_az, _ = geod.inv(lon1, lat1, lon2, lat2)
                     stats_text += f"  Heading: {fwd_az % 360:.1f}°\n"
                 except Exception:
-                    pass
+                    logger.debug("Error ignored", exc_info=True)
             heading1_pass_m = stats['heading1_distance_m'] + lead_in_m
             stats_text += (
                 f"  Distance (one pass incl. lead-in): {heading1_pass_m:.1f} m "
@@ -2379,7 +2386,7 @@ class CalibrationMixin:
                     fwd_az, _back_az, _ = geod.inv(lon1, lat1, lon2, lat2)
                     stats_text += f"  Heading: {fwd_az % 360:.1f}°\n"
                 except Exception:
-                    pass
+                    logger.debug("Error ignored", exc_info=True)
             heading2_pass_m = stats['heading2_distance_m'] + lead_in_m
             stats_text += (
                 f"  Distance (one pass incl. lead-in): {heading2_pass_m:.1f} m "
@@ -2713,6 +2720,7 @@ class CalibrationMixin:
                 if perp > 0:
                     distances.append(perp)
         except Exception:
+            logger.debug("Error ignored", exc_info=True)
             return None
         if not distances:
             return None
@@ -2982,4 +2990,4 @@ class CalibrationMixin:
         try:
             self.cal_export_name_entry.setText(self._build_calibration_export_basename())
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)

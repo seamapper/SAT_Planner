@@ -71,9 +71,11 @@ from PyQt6.QtWidgets import QApplication
 # Qt WebEngine must be imported before the QApplication object is created.
 import PyQt6.QtWebEngineWidgets  # noqa: F401
 from sat_planner import SurveyPlanApp
+from sat_planner.app_log import setup_logging
 from sat_planner.utils_ui import application_icon, apply_dark_theme
 
 if __name__ == "__main__":
+    setup_logging()
     app = QApplication(sys.argv)
     apply_dark_theme(app)
     icon = application_icon()

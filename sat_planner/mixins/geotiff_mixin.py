@@ -1,6 +1,7 @@
 """
 GeoTIFF loading, display mode, dynamic resolution, and contour controls.
 """
+import logging
 import os
 import csv
 import json
@@ -49,6 +50,9 @@ from sat_planner import export_utils
 from sat_planner.utils_geo import decimal_degrees_to_ddm
 from sat_planner.utils_geo import lat_lon_decimal_from_survey_csv_row
 from sat_planner.utils_ui import show_statistics_dialog
+
+
+logger = logging.getLogger(__name__)
 
 
 def working_grid_shape(native_rows, native_cols, long_side_px=WORKING_GRID_LONG_SIDE_PX):
@@ -197,7 +201,7 @@ class GeoTIFFMixin:
                     with rasterio.open(path) as src:
                         return self._detect_backscatter_nan_cutoff_from_dataset(src)
                 except Exception:
-                    pass
+                    logger.debug("Error ignored", exc_info=True)
             return -9999.0
         nodata_val = getattr(ds, "nodata", None)
         try:
@@ -257,7 +261,7 @@ class GeoTIFFMixin:
                 self.ax.set_ylim(ylim)
             self.canvas.draw_idle()
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)
 
     def _calculate_backscatter_line_statistics(self):
         """Compute survey statistics for the backscatter centerline (with lead-in/out)."""
@@ -544,6 +548,7 @@ class GeoTIFFMixin:
                             lat, lon = lat_lon_decimal_from_survey_csv_row(row)
                             points.append((lat, lon))
                         except Exception:
+                            logger.debug("Error ignored", exc_info=True)
                             continue
             elif ext in [".geojson", ".json"]:
                 with open(file_path, "r", encoding="utf-8") as f:
@@ -639,7 +644,7 @@ class GeoTIFFMixin:
                         f"{float(params.get('contour_interval_m')):g}",
                     )
                 except Exception:
-                    pass
+                    logger.debug("Error ignored", exc_info=True)
 
             try:
                 if "backscatter_slope_filter_enabled_var" in params:
@@ -787,7 +792,7 @@ class GeoTIFFMixin:
                 try:
                     self._load_geotiff_from_path(geotiff_path, use_background_loading=False)
                 except Exception:
-                    pass
+                    logger.debug("Error ignored", exc_info=True)
             bs_geotiff_path = params.get("backscatter_geotiff_path")
             if bs_geotiff_path and hasattr(self, "_resolve_import_sidecar_path"):
                 bs_geotiff_path = self._resolve_import_sidecar_path(bs_geotiff_path, import_dir)
@@ -795,7 +800,7 @@ class GeoTIFFMixin:
                 try:
                     self._load_backscatter_geotiff_from_path(bs_geotiff_path)
                 except Exception:
-                    pass
+                    logger.debug("Error ignored", exc_info=True)
             self._maybe_load_topography_geotiff(
                 params.get("topography_geotiff_path") or imported_topo_path, import_dir
             )
@@ -929,14 +934,14 @@ class GeoTIFFMixin:
                     export_utils.write_dmm_csv(ddm_file_path, rows)
                     export_utils.write_dms_csv(dms_file_path, rows)
                 except Exception:
-                    pass
+                    logger.debug("Error ignored", exc_info=True)
             if export_text_txt:
                 try:
                     export_utils.write_dmm_txt(ddm_txt_file_path, rows)
                     export_utils.write_dms_txt(dms_txt_file_path, rows)
                     export_utils.write_ddd_txt(txt_file_path, rows)
                 except Exception:
-                    pass
+                    logger.debug("Error ignored", exc_info=True)
 
             # Export normalization area polygon (if present) as separate GeoJSON.
             area_geojson_file_path = None
@@ -1139,7 +1144,7 @@ class GeoTIFFMixin:
                     with open(info_txt_path, "w", encoding="utf-8") as info_file:
                         info_file.write(self._build_backscatter_info_text(info_stats))
             except Exception:
-                pass
+                logger.debug("Error ignored", exc_info=True)
 
             if hasattr(self, "set_line_info_text"):
                 results = []
@@ -1359,14 +1364,14 @@ class GeoTIFFMixin:
                     self.ax.set_ylim(ylim)
                 self.canvas.draw_idle()
             except Exception:
-                pass
+                logger.debug("Error ignored", exc_info=True)
             # If stats dialog is open, recompute and refresh immediately.
             if getattr(self, "backscatter_stats_dialog", None) is not None:
                 try:
                     self.backscatter_box_stats = self._compute_backscatter_box_stats()
                     self._show_backscatter_stats_dialog()
                 except Exception:
-                    pass
+                    logger.debug("Error ignored", exc_info=True)
 
     def _on_geotiff_nan_value_changed(self):
         """Debounce NaN threshold edits before applying to the loaded raster."""
@@ -2434,11 +2439,11 @@ class GeoTIFFMixin:
                 if hasattr(self, 'contour_interval_entry') and self.contour_interval_entry is not None:
                     val = self.contour_interval_entry.text()
             except Exception:
-                pass
+                logger.debug("Error ignored", exc_info=True)
             finally:
                 self._syncing_contour_interval = False
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)
 
         if not (hasattr(self, 'show_contours_var') and self.show_contours_var):
             return  # Don't update if contours are not enabled
@@ -2580,7 +2585,7 @@ class GeoTIFFMixin:
                 self.ax.set_ylim(ylim)
             self.canvas.draw_idle()
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)
 
     def _normalize_slope_overlay_color_hex(self, color_value, fallback="#00ff00"):
         """Normalize a #rrggbb slope overlay color string."""
@@ -2668,7 +2673,7 @@ class GeoTIFFMixin:
                 self.ax.set_ylim(ylim)
             self.canvas.draw_idle()
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)
 
     def _on_slope_overlay_opacity_changed(self, value):
         """Update GeoTIFF slope overlay opacity and redraw if visible."""
@@ -2696,7 +2701,7 @@ class GeoTIFFMixin:
                 self.ax.set_ylim(ylim)
             self.canvas.draw_idle()
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)
 
     def _sync_slope_overlay_opacity_widget(self):
         """Push saved opacity into the slider/label."""
@@ -2757,7 +2762,7 @@ class GeoTIFFMixin:
                 self.ax.set_ylim(ylim)
             self.canvas.draw_idle()
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)
 
     def _on_depth_overlay_min_changed(self, band_idx=0):
         """Handle depth overlay min entry change with a short typing debounce."""
@@ -2838,7 +2843,7 @@ class GeoTIFFMixin:
                 self.ax.set_ylim(ylim)
             self.canvas.draw_idle()
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)
 
     def _normalize_depth_overlay_color_hex(self, color_value, fallback="#fa8072"):
         """Normalize a #rrggbb depth overlay color string."""
@@ -2920,7 +2925,7 @@ class GeoTIFFMixin:
                 self.ax.set_ylim(ylim)
             self.canvas.draw_idle()
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)
 
     def _on_depth_overlay_opacity_changed(self, value):
         """Update GeoTIFF depth overlay opacity and redraw if visible."""
@@ -2948,7 +2953,7 @@ class GeoTIFFMixin:
                 self.ax.set_ylim(ylim)
             self.canvas.draw_idle()
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)
 
     def _sync_depth_overlay_opacity_widget(self):
         """Push saved opacity into the depth slider/label."""
@@ -3005,7 +3010,7 @@ class GeoTIFFMixin:
                 self.ax.set_ylim(ylim)
             self.canvas.draw_idle()
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)
 
     def _on_backscatter_slope_min_max_changed(self, *_args):
         """Update Backscatter slope band from spin boxes and refresh overlay if visible."""
@@ -3026,7 +3031,7 @@ class GeoTIFFMixin:
                 self.ax.set_ylim(ylim)
             self.canvas.draw_idle()
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)
 
     def _on_backscatter_slope_filter_checkbox_changed(self, *_args):
         """Enable/disable slope filtering for magenta normalization areas and refresh."""
@@ -3045,7 +3050,7 @@ class GeoTIFFMixin:
                 self.ax.set_ylim(ylim)
             self.canvas.draw_idle()
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)
 
     def _on_backscatter_slope_area_opacity_changed(self, value):
         """Update magenta normalization area opacity and refresh overlay."""
@@ -3066,7 +3071,7 @@ class GeoTIFFMixin:
                 self.ax.set_ylim(ylim)
             self.canvas.draw_idle()
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)
 
     def _on_backscatter_min_area_checkbox_changed(self, *_args):
         """Enable/disable minimum contiguous area filter for the magenta Backscatter overlay."""
@@ -3094,7 +3099,7 @@ class GeoTIFFMixin:
                 self.ax.set_ylim(ylim)
             self.canvas.draw_idle()
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)
 
     def _on_backscatter_min_area_m2_text_changed(self, *_args):
         """Debounce minimum area (m²) typing before applying and redrawing."""
@@ -3134,7 +3139,7 @@ class GeoTIFFMixin:
                 self.ax.set_ylim(ylim)
             self.canvas.draw_idle()
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)
 
     def _on_backscatter_extent_m_text_changed(self, *_args):
         """Debounce min width/height (m) typing before applying and redrawing."""
@@ -3180,7 +3185,7 @@ class GeoTIFFMixin:
                 self.ax.set_ylim(ylim)
             self.canvas.draw_idle()
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)
 
     def _on_backscatter_extent_checkbox_changed(self, *_args):
         """Enable/disable minimum bounding width/height filter (meters) for the magenta overlay.
@@ -3218,7 +3223,7 @@ class GeoTIFFMixin:
                 self.ax.set_ylim(ylim)
             self.canvas.draw_idle()
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)
 
     def _on_backscatter_depth_filter_changed(self, *_args):
         """Enable/disable depth-range filter for magenta overlay and refresh."""
@@ -3255,7 +3260,7 @@ class GeoTIFFMixin:
                 self.ax.set_ylim(ylim)
             self.canvas.draw_idle()
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)
 
     def _on_backscatter_depth_text_changed(self, *_args):
         """Debounce depth-range edits before refreshing magenta overlay."""
@@ -3299,7 +3304,7 @@ class GeoTIFFMixin:
                 self.ax.set_ylim(ylim)
             self.canvas.draw_idle()
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)
 
     def _sync_backscatter_box_width_entry(self):
         """Update Box Width (m) field from saved area half-width without triggering apply."""
@@ -3399,7 +3404,7 @@ class GeoTIFFMixin:
                 self.ax.set_ylim(ylim)
             self.canvas.draw_idle()
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)
         if hasattr(self, "_draw_current_profile"):
             self._draw_current_profile()
         if hasattr(self, "_update_backscatter_export_name_default"):
@@ -3533,7 +3538,7 @@ class GeoTIFFMixin:
                 self.ax.set_ylim(ylim)
             self.canvas.draw_idle()
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)
 
     def _rewarp_backscatter_align_to_bathy(self):
         """Recompute backscatter_raster_array from backscatter_geotiff_path to match current bathymetry grid."""
@@ -3626,7 +3631,7 @@ class GeoTIFFMixin:
             if hasattr(self, "_save_last_backscatter_dir"):
                 self._save_last_backscatter_dir()
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)
         try:
             with rasterio.open(path) as src:
                 self.backscatter_geotiff_path = path
@@ -3676,7 +3681,7 @@ class GeoTIFFMixin:
                 self.ax.set_ylim(ylim)
             self.canvas.draw_idle()
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)
 
     def _on_show_backscatter_checkbox_changed(self, *_args):
         """Toggle visibility of the backscatter raster overlay."""
@@ -3693,7 +3698,7 @@ class GeoTIFFMixin:
                 self.ax.set_ylim(ylim)
             self.canvas.draw_idle()
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)
 
     def _on_backscatter_percent_clip_changed(self, *_args):
         """Debounce backscatter percent-clip control edits and refresh overlay."""
@@ -3738,7 +3743,7 @@ class GeoTIFFMixin:
                 self.ax.set_ylim(ylim)
             self.canvas.draw_idle()
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)
 
     def _backscatter_has_complete_area(self):
         """True when centerline and area half-width are defined."""
@@ -3773,19 +3778,19 @@ class GeoTIFFMixin:
             try:
                 self.canvas.mpl_disconnect(self.backscatter_move_pick_cid)
             except Exception:
-                pass
+                logger.debug("Error ignored", exc_info=True)
             self.backscatter_move_pick_cid = None
         if hasattr(self, "backscatter_move_motion_cid") and self.backscatter_move_motion_cid is not None:
             try:
                 self.canvas.mpl_disconnect(self.backscatter_move_motion_cid)
             except Exception:
-                pass
+                logger.debug("Error ignored", exc_info=True)
             self.backscatter_move_motion_cid = None
         if hasattr(self, "backscatter_move_release_cid") and self.backscatter_move_release_cid is not None:
             try:
                 self.canvas.mpl_disconnect(self.backscatter_move_release_cid)
             except Exception:
-                pass
+                logger.debug("Error ignored", exc_info=True)
             self.backscatter_move_release_cid = None
         for attr in ("backscatter_move_start_handle", "backscatter_move_end_handle"):
             handle = getattr(self, attr, None)
@@ -3793,13 +3798,13 @@ class GeoTIFFMixin:
                 try:
                     handle.remove()
                 except Exception:
-                    pass
+                    logger.debug("Error ignored", exc_info=True)
                 setattr(self, attr, None)
         if hasattr(self, "backscatter_move_edit_line") and self.backscatter_move_edit_line is not None:
             try:
                 self.backscatter_move_edit_line.remove()
             except Exception:
-                pass
+                logger.debug("Error ignored", exc_info=True)
             self.backscatter_move_edit_line = None
         if hasattr(self, "backscatter_move_waypoints_btn"):
             self.backscatter_move_waypoints_btn.blockSignals(True)
@@ -3959,7 +3964,7 @@ class GeoTIFFMixin:
             try:
                 self.backscatter_move_edit_line.remove()
             except Exception:
-                pass
+                logger.debug("Error ignored", exc_info=True)
             self.backscatter_move_edit_line = None
         centerline = getattr(self, "backscatter_box_centerline", None)
         if centerline and len(centerline) == 2 and centerline[0] and centerline[1]:
@@ -4006,19 +4011,19 @@ class GeoTIFFMixin:
                 try:
                     self.backscatter_box_patch.remove()
                 except Exception:
-                    pass
+                    logger.debug("Error ignored", exc_info=True)
                 self.backscatter_box_patch = None
             if hasattr(self, "backscatter_box_centerline_line") and self.backscatter_box_centerline_line is not None:
                 try:
                     self.backscatter_box_centerline_line.remove()
                 except Exception:
-                    pass
+                    logger.debug("Error ignored", exc_info=True)
                 self.backscatter_box_centerline_line = None
             if hasattr(self, "backscatter_stats_dialog") and self.backscatter_stats_dialog is not None:
                 try:
                     self.backscatter_stats_dialog.close()
                 except Exception:
-                    pass
+                    logger.debug("Error ignored", exc_info=True)
                 self.backscatter_stats_dialog = None
                 self.backscatter_stats_canvas = None
                 self.backscatter_stats_img_ax = None
@@ -4160,7 +4165,7 @@ class GeoTIFFMixin:
                 self.ax.set_ylim(*ylim)
                 self.canvas.draw_idle()
         except Exception:
-            pass
+            logger.debug("Error ignored", exc_info=True)
 
     def _on_backscatter_zoom_to_line_clicked(self):
         """Zoom map to selected backscatter area bounds (box, not centerline)."""
@@ -4221,19 +4226,19 @@ class GeoTIFFMixin:
             try:
                 self.backscatter_box_patch.remove()
             except Exception:
-                pass
+                logger.debug("Error ignored", exc_info=True)
             self.backscatter_box_patch = None
         if hasattr(self, "backscatter_box_centerline_line") and self.backscatter_box_centerline_line is not None:
             try:
                 self.backscatter_box_centerline_line.remove()
             except Exception:
-                pass
+                logger.debug("Error ignored", exc_info=True)
             self.backscatter_box_centerline_line = None
         if hasattr(self, "backscatter_stats_dialog") and self.backscatter_stats_dialog is not None:
             try:
                 self.backscatter_stats_dialog.close()
             except Exception:
-                pass
+                logger.debug("Error ignored", exc_info=True)
             self.backscatter_stats_dialog = None
             self.backscatter_stats_canvas = None
             self.backscatter_stats_img_ax = None
@@ -4500,6 +4505,7 @@ class GeoTIFFMixin:
                 meters_per_deg_lat = 111320.0
                 return max(0.25, min(res_x * meters_per_deg_lon, res_y * meters_per_deg_lat))
         except Exception:
+            logger.debug("Error ignored", exc_info=True)
             return 5.0
 
     def _compute_rectified_box_image_from_source(self, source_key):
@@ -4583,6 +4589,7 @@ class GeoTIFFMixin:
                     nan_cutoff=self._get_backscatter_nan_cutoff(),
                 )
         except Exception:
+            logger.debug("Error ignored", exc_info=True)
             return {"image": None, "long_m": cross_m, "short_m": along_m}
         return {"image": image, "long_m": cross_m, "short_m": along_m}
 
