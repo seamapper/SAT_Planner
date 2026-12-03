@@ -35,3 +35,6 @@ Thumbs.db
 
 # Test Data
 Data/
+
+# Script run output
+scripts/*_out.txt
