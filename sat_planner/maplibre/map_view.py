@@ -86,14 +86,18 @@ def _tile_bbox_3857(z, x, y):
 
 
 def _noaa_tile_png(z, x, y):
-    """Fetch one NOAA ENC tile. Failures become a transparent tile."""
+    """Fetch one NOAA ENC tile. Returns (png_bytes, ok).
+
+    A failed fetch gives a transparent tile with ok False. Failures are not
+    cached, so the next request for that tile tries the chart service again.
+    """
     key = (z, x, y)
     with _NOAA_CACHE_LOCK:
         cached = _NOAA_CACHE.get(key)
         if cached is not None:
             _NOAA_CACHE.move_to_end(key)
-            return cached
-    data = _TRANSPARENT_PNG
+            return cached, True
+    data = None
     try:
         bbox = _tile_bbox_3857(z, x, y)
         query = (
@@ -106,13 +110,15 @@ def _noaa_tile_png(z, x, y):
         if payload.startswith(b"\x89PNG"):
             data = payload
     except Exception:
-        data = _TRANSPARENT_PNG
+        data = None
+    if data is None:
+        return _TRANSPARENT_PNG, False
     with _NOAA_CACHE_LOCK:
         _NOAA_CACHE[key] = data
         _NOAA_CACHE.move_to_end(key)
         while len(_NOAA_CACHE) > _NOAA_CACHE_LIMIT:
             _NOAA_CACHE.popitem(last=False)
-    return data
+    return data, True
 
 
 def _handler_class(directory):
@@ -133,15 +139,19 @@ def _handler_class(directory):
                 if z > 18 or x >= limit or y >= limit:
                     self._send_bytes(_TRANSPARENT_PNG, "image/png", True)
                     return
-                self._send_bytes(_noaa_tile_png(z, x, y), "image/png", True, cache=True)
+                data, fetched = _noaa_tile_png(z, x, y)
+                # A stand-in tile for a failed fetch must not be kept by the web view either.
+                self._send_bytes(data, "image/png", True, cache=fetched, no_store=not fetched)
                 return
             super().do_GET()
 
-        def _send_bytes(self, data, content_type, ok, cache=False):
+        def _send_bytes(self, data, content_type, ok, cache=False, no_store=False):
             self.send_response(200 if ok else 404)
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(data)))
-            if cache:
+            if no_store:
+                self.send_header("Cache-Control", "no-store")
+            elif cache:
                 self.send_header("Cache-Control", "public, max-age=86400")
             self.end_headers()
             self.wfile.write(data)
