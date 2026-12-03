@@ -210,7 +210,6 @@ The application is organized as a package plus a launcher:
   - **`utils_geo.py`** – Coordinate helpers (e.g. decimal degrees to DDM).
   - **`utils_ui.py`** – UI helpers (message boxes, confirmations).
   - **`bathymetry_download/`** – Interactive **Download Online Bathymetry** dialog (map preview, AOI, multi-source download workers; vendored from Bathymetry Downloader).
-  - **`gmrt_dialog/`** – Legacy embedded GMRT Grid dialog (retained for shared split logic); primary bathymetry UI is `bathymetry_download/`.
   - **`gmrt_split.py`** – Split combined GMRT GeoTIFF into topo/bathy grids (used by import GMRT and download flows).
   - **`mixins/`** – Feature mixins used by the main window:
     - **BasemapMixin** – Imagery basemap and NOAA ENC Charts overlays.
@@ -401,18 +400,6 @@ In the dialog you can:
 - Download a GeoTIFF; on success the grid is loaded into SAT Planner
 
 GMRT and GEBCO sources support optional **Split Topo/Depths**. When the split writes a topography GeoTIFF, that file is loaded as the land underlay and the bathymetry file is loaded as the planning grid. Large GMRT requests may warn when estimated pixels exceed limits.
-
-### Legacy Download GMRT Grid Dialog
-
-The older standalone **Download GMRT Grid** window (`sat_planner/gmrt_dialog/`) remains in the codebase for shared GMRT split logic. The main application UI uses **Download Online Bathymetry** instead. If you open the legacy dialog directly, you can:
-
-- Set the area of interest (North/South/East/West or draw on the map)
-- Choose **Cell Resolution**: 100 m, 200 m, 400 m, or **Custom** (e.g. 50 m); default is 100 m
-- **Split Grid Into Bathymetry and Topography** is enabled by default; SAT Planner loads the bathymetry grid after download
-- A warning (orange text) appears when estimated pixels exceed 16,000,000
-- Download progress displays in-dialog (tile mode: `x of y`; single-grid mode: indeterminate "Downloading...")
-
-Downloads are always GeoTIFF. The legacy dialog uses its own config: `~/.gmrtgrab_sat_planner_config.json`.
 
 ### Map Options and Measurement
 

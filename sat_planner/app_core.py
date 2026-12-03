@@ -1312,13 +1312,6 @@ class SurveyPlanApp(BasemapMixin, GeoTIFFMixin, PlottingMixin, ReferenceMixin, S
         if hasattr(self, "profile_canvas"):
             self.profile_canvas.draw()
 
-    # Backward-compatible aliases
-    def _open_gmrt_download_dialog(self):
-        self._open_bathymetry_download_dialog("GMRT Topo-Bathy")
-
-    def _on_gmrt_dialog_geotiff_downloaded(self, path):
-        self._on_bathymetry_dialog_geotiff_downloaded(path)
-
     def _sync_profile_select_row(self):
         """Show the profile selector for the open survey tab, on the left of the profile options line."""
         label = getattr(self, "profile_select_label", None)
