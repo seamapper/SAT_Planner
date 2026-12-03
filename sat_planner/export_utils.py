@@ -231,7 +231,7 @@ def write_gpx(path, lines, *, creator="SAT Planner", encoding='utf-8'):
     Returns True if written, False otherwise.
     """
     remove_export_file(path)
-    ts = datetime.datetime.utcnow().replace(microsecond=0).isoformat() + "Z"
+    ts = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     try:
         with open(path, "w", encoding=encoding) as f:
             f.write('<?xml version="1.0" encoding="UTF-8"?>\n')

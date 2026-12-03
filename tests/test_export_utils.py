@@ -70,6 +70,19 @@ def test_gpx_is_valid_xml_with_one_track_per_line(tmp_path):
     assert float(first[0].get("lon")) == pytest.approx(-70.711234)
 
 
+def test_gpx_metadata_time_is_current_utc(tmp_path):
+    import datetime
+
+    path = tmp_path / "plan.gpx"
+    before = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0)
+    eu.write_gpx(str(path), SAMPLE_LINES)
+    after = datetime.datetime.now(datetime.timezone.utc)
+    text = ET.parse(path).getroot().find("g:metadata/g:time", GPX_NS).text
+    # GPX time is UTC with a Z suffix and no fractional seconds.
+    stamp = datetime.datetime.strptime(text, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=datetime.timezone.utc)
+    assert before <= stamp <= after
+
+
 def test_gpx_per_test_files(tmp_path):
     tests = [("Calibration", "Cal", SAMPLE_LINES[0][1]), ("Empty", "None", []), ("a/b", "AB", SAMPLE_LINES[1][1])]
     written = eu.write_gpx_per_test_files(str(tmp_path), "Ship: Site", tests)
