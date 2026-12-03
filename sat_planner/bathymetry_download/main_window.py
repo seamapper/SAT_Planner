@@ -14,6 +14,8 @@ from PyQt6.QtWidgets import (
     QMessageBox,
 )
 
+from sat_planner.config_store import write_json_config
+
 from .data_sources import (
     DATA_SOURCES,
     DEFAULT_DATA_SOURCE,
@@ -1668,8 +1670,7 @@ class DownloadBathymetryDialog(QDialog):
             config = {
                 'output_directory': self.output_directory
             }
-            with open(self.config_file, 'w') as f:
-                json.dump(config, f, indent=2)
+            write_json_config(self.config_file, config)
         except Exception as e:
             # If we can't save config, just continue - it's not critical
             pass

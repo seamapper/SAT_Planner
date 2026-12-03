@@ -29,6 +29,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
+from sat_planner.config_store import ConfigReadError, read_json_config, write_json_config
 from sat_planner.overview_planner import (
     Stop,
     activity_rows,
@@ -504,16 +505,12 @@ class OverviewMixin:
     def _overview_load_config(self):
         """Return (settings, readable). readable is false when the file is there but cannot be read."""
         path = self._overview_config_path()
-        if not path or not os.path.isfile(path):
+        if not path:
             return {}, True
-        for encoding in ("utf-8-sig", None):
-            try:
-                with open(path, encoding=encoding) as handle:
-                    data = json.load(handle)
-            except (OSError, json.JSONDecodeError, UnicodeError):
-                continue
-            return (data if isinstance(data, dict) else {}), True
-        return {}, False
+        try:
+            return read_json_config(path), True
+        except ConfigReadError:
+            return {}, False
 
     def _overview_read_config(self):
         data, _readable = self._overview_load_config()
@@ -528,8 +525,7 @@ class OverviewMixin:
             return
         config.update(updates)
         try:
-            with open(path, "w", encoding="utf-8") as handle:
-                json.dump(config, handle)
+            write_json_config(path, config)
         except OSError:
             pass
 

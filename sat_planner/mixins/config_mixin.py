@@ -30,6 +30,7 @@ _add_geotiff_viz_params_to_params, _apply_geotiff_viz_params_from_params.
 import json
 import os
 
+from sat_planner.config_store import read_json_config, write_json_config
 from sat_planner.constants import (
     DEFAULT_DEPTH_OVERLAY_BANDS,
     DEFAULT_SHADED_RELIEF_CMAP,
@@ -40,6 +41,18 @@ from sat_planner.constants import (
 
 class ConfigMixin:
     """Mixin for loading/saving last-used directories from config file."""
+
+    def _read_config(self):
+        """Settings from the config file as a dict ({} if missing; a corrupt file is set aside).
+
+        Raises ConfigReadError when the file exists but cannot be opened, so a
+        save that follows does not overwrite settings it could not see.
+        """
+        return read_json_config(self.CONFIG_FILENAME)
+
+    def _write_config(self, config):
+        """Replace the config file with config in one step (no half-written file)."""
+        write_json_config(self.CONFIG_FILENAME, config)
 
     def _default_export_type_options(self):
         return {
@@ -68,9 +81,8 @@ class ConfigMixin:
 
     def _load_last_used_dir(self):
         try:
-            if os.path.exists(self.CONFIG_FILENAME):
-                with open(self.CONFIG_FILENAME, 'r') as f:
-                    config = json.load(f)
+            config = self._read_config()
+            if config:
                 if 'last_used_dir' in config and os.path.isdir(config['last_used_dir']):
                     self.last_used_dir = config['last_used_dir']
         except Exception:
@@ -78,21 +90,16 @@ class ConfigMixin:
 
     def _save_last_used_dir(self):
         try:
-            config = {}
-            if os.path.exists(self.CONFIG_FILENAME):
-                with open(self.CONFIG_FILENAME, 'r') as f:
-                    config = json.load(f)
+            config = self._read_config()
             config['last_used_dir'] = self.last_used_dir
-            with open(self.CONFIG_FILENAME, 'w') as f:
-                json.dump(config, f)
+            self._write_config(config)
         except Exception:
             pass
 
     def _load_last_overview_dir(self):
         try:
-            if os.path.exists(self.CONFIG_FILENAME):
-                with open(self.CONFIG_FILENAME, 'r') as f:
-                    config = json.load(f)
+            config = self._read_config()
+            if config:
                 folder = config.get('last_overview_dir')
                 if folder and os.path.isdir(folder):
                     self.last_overview_dir = folder
@@ -101,13 +108,9 @@ class ConfigMixin:
 
     def _save_last_overview_dir(self):
         try:
-            config = {}
-            if os.path.exists(self.CONFIG_FILENAME):
-                with open(self.CONFIG_FILENAME, 'r') as f:
-                    config = json.load(f)
+            config = self._read_config()
             config['last_overview_dir'] = self.last_overview_dir
-            with open(self.CONFIG_FILENAME, 'w') as f:
-                json.dump(config, f)
+            self._write_config(config)
         except Exception:
             pass
 
@@ -119,9 +122,8 @@ class ConfigMixin:
                 else {}
             )
             self.overview_export_options = dict(defaults)
-            if os.path.exists(self.CONFIG_FILENAME):
-                with open(self.CONFIG_FILENAME, "r") as handle:
-                    config = json.load(handle)
+            config = self._read_config()
+            if config:
                 saved = config.get("overview_export_options") or {}
                 if isinstance(saved, dict):
                     for key in defaults:
@@ -132,23 +134,18 @@ class ConfigMixin:
 
     def _save_overview_export_options(self):
         try:
-            config = {}
-            if os.path.exists(self.CONFIG_FILENAME):
-                with open(self.CONFIG_FILENAME, "r") as handle:
-                    config = json.load(handle)
+            config = self._read_config()
             config["overview_export_options"] = dict(
                 getattr(self, "overview_export_options", {}) or {}
             )
-            with open(self.CONFIG_FILENAME, "w") as handle:
-                json.dump(config, handle)
+            self._write_config(config)
         except Exception:
             pass
 
     def _load_last_geotiff_dir(self):
         try:
-            if os.path.exists(self.CONFIG_FILENAME):
-                with open(self.CONFIG_FILENAME, 'r') as f:
-                    config = json.load(f)
+            config = self._read_config()
+            if config:
                 if 'last_geotiff_dir' in config and os.path.isdir(config['last_geotiff_dir']):
                     self.last_geotiff_dir = config['last_geotiff_dir']
         except Exception:
@@ -156,21 +153,16 @@ class ConfigMixin:
 
     def _save_last_geotiff_dir(self):
         try:
-            config = {}
-            if os.path.exists(self.CONFIG_FILENAME):
-                with open(self.CONFIG_FILENAME, 'r') as f:
-                    config = json.load(f)
+            config = self._read_config()
             config['last_geotiff_dir'] = self.last_geotiff_dir
-            with open(self.CONFIG_FILENAME, 'w') as f:
-                json.dump(config, f)
+            self._write_config(config)
         except Exception:
             pass
 
     def _load_last_backscatter_dir(self):
         try:
-            if os.path.exists(self.CONFIG_FILENAME):
-                with open(self.CONFIG_FILENAME, 'r') as f:
-                    config = json.load(f)
+            config = self._read_config()
+            if config:
                 if 'last_backscatter_dir' in config and os.path.isdir(config['last_backscatter_dir']):
                     self.last_backscatter_dir = config['last_backscatter_dir']
         except Exception:
@@ -178,21 +170,16 @@ class ConfigMixin:
 
     def _save_last_backscatter_dir(self):
         try:
-            config = {}
-            if os.path.exists(self.CONFIG_FILENAME):
-                with open(self.CONFIG_FILENAME, 'r') as f:
-                    config = json.load(f)
+            config = self._read_config()
             config['last_backscatter_dir'] = self.last_backscatter_dir
-            with open(self.CONFIG_FILENAME, 'w') as f:
-                json.dump(config, f)
+            self._write_config(config)
         except Exception:
             pass
 
     def _load_last_backscatter_import_dir(self):
         try:
-            if os.path.exists(self.CONFIG_FILENAME):
-                with open(self.CONFIG_FILENAME, 'r') as f:
-                    config = json.load(f)
+            config = self._read_config()
+            if config:
                 if 'last_backscatter_import_dir' in config and os.path.isdir(config['last_backscatter_import_dir']):
                     self.last_backscatter_import_dir = config['last_backscatter_import_dir']
         except Exception:
@@ -200,21 +187,16 @@ class ConfigMixin:
 
     def _save_last_backscatter_import_dir(self):
         try:
-            config = {}
-            if os.path.exists(self.CONFIG_FILENAME):
-                with open(self.CONFIG_FILENAME, 'r') as f:
-                    config = json.load(f)
+            config = self._read_config()
             config['last_backscatter_import_dir'] = self.last_backscatter_import_dir
-            with open(self.CONFIG_FILENAME, 'w') as f:
-                json.dump(config, f)
+            self._write_config(config)
         except Exception:
             pass
 
     def _load_last_backscatter_export_dir(self):
         try:
-            if os.path.exists(self.CONFIG_FILENAME):
-                with open(self.CONFIG_FILENAME, 'r') as f:
-                    config = json.load(f)
+            config = self._read_config()
+            if config:
                 if 'last_backscatter_export_dir' in config and os.path.isdir(config['last_backscatter_export_dir']):
                     self.last_backscatter_export_dir = config['last_backscatter_export_dir']
         except Exception:
@@ -222,21 +204,16 @@ class ConfigMixin:
 
     def _save_last_backscatter_export_dir(self):
         try:
-            config = {}
-            if os.path.exists(self.CONFIG_FILENAME):
-                with open(self.CONFIG_FILENAME, 'r') as f:
-                    config = json.load(f)
+            config = self._read_config()
             config['last_backscatter_export_dir'] = self.last_backscatter_export_dir
-            with open(self.CONFIG_FILENAME, 'w') as f:
-                json.dump(config, f)
+            self._write_config(config)
         except Exception:
             pass
 
     def _load_last_survey_params_dir(self):
         try:
-            if os.path.exists(self.CONFIG_FILENAME):
-                with open(self.CONFIG_FILENAME, 'r') as f:
-                    config = json.load(f)
+            config = self._read_config()
+            if config:
                 if 'last_survey_params_dir' in config and os.path.isdir(config['last_survey_params_dir']):
                     self.last_survey_params_dir = config['last_survey_params_dir']
         except Exception:
@@ -244,21 +221,16 @@ class ConfigMixin:
 
     def _save_last_survey_params_dir(self):
         try:
-            config = {}
-            if os.path.exists(self.CONFIG_FILENAME):
-                with open(self.CONFIG_FILENAME, 'r') as f:
-                    config = json.load(f)
+            config = self._read_config()
             config['last_survey_params_dir'] = self.last_survey_params_dir
-            with open(self.CONFIG_FILENAME, 'w') as f:
-                json.dump(config, f)
+            self._write_config(config)
         except Exception:
             pass
 
     def _load_last_export_dir(self):
         try:
-            if os.path.exists(self.CONFIG_FILENAME):
-                with open(self.CONFIG_FILENAME, 'r') as f:
-                    config = json.load(f)
+            config = self._read_config()
+            if config:
                 if 'last_export_dir' in config and os.path.isdir(config['last_export_dir']):
                     self.last_export_dir = config['last_export_dir']
         except Exception:
@@ -266,21 +238,16 @@ class ConfigMixin:
 
     def _save_last_export_dir(self):
         try:
-            config = {}
-            if os.path.exists(self.CONFIG_FILENAME):
-                with open(self.CONFIG_FILENAME, 'r') as f:
-                    config = json.load(f)
+            config = self._read_config()
             config['last_export_dir'] = self.last_export_dir
-            with open(self.CONFIG_FILENAME, 'w') as f:
-                json.dump(config, f)
+            self._write_config(config)
         except Exception:
             pass
 
     def _load_last_ref_import_dir(self):
         try:
-            if os.path.exists(self.CONFIG_FILENAME):
-                with open(self.CONFIG_FILENAME, 'r') as f:
-                    config = json.load(f)
+            config = self._read_config()
+            if config:
                 if 'last_ref_import_dir' in config and os.path.isdir(config['last_ref_import_dir']):
                     self.last_ref_import_dir = config['last_ref_import_dir']
         except Exception:
@@ -288,21 +255,16 @@ class ConfigMixin:
 
     def _save_last_ref_import_dir(self):
         try:
-            config = {}
-            if os.path.exists(self.CONFIG_FILENAME):
-                with open(self.CONFIG_FILENAME, 'r') as f:
-                    config = json.load(f)
+            config = self._read_config()
             config['last_ref_import_dir'] = self.last_ref_import_dir
-            with open(self.CONFIG_FILENAME, 'w') as f:
-                json.dump(config, f)
+            self._write_config(config)
         except Exception:
             pass
 
     def _load_last_line_import_dir(self):
         try:
-            if os.path.exists(self.CONFIG_FILENAME):
-                with open(self.CONFIG_FILENAME, 'r') as f:
-                    config = json.load(f)
+            config = self._read_config()
+            if config:
                 if 'last_line_import_dir' in config and os.path.isdir(config['last_line_import_dir']):
                     self.last_line_import_dir = config['last_line_import_dir']
         except Exception:
@@ -310,21 +272,16 @@ class ConfigMixin:
 
     def _save_last_line_import_dir(self):
         try:
-            config = {}
-            if os.path.exists(self.CONFIG_FILENAME):
-                with open(self.CONFIG_FILENAME, 'r') as f:
-                    config = json.load(f)
+            config = self._read_config()
             config['last_line_import_dir'] = self.last_line_import_dir
-            with open(self.CONFIG_FILENAME, 'w') as f:
-                json.dump(config, f)
+            self._write_config(config)
         except Exception:
             pass
 
     def _load_last_perf_import_dir(self):
         try:
-            if os.path.exists(self.CONFIG_FILENAME):
-                with open(self.CONFIG_FILENAME, 'r') as f:
-                    config = json.load(f)
+            config = self._read_config()
+            if config:
                 if 'last_perf_import_dir' in config and os.path.isdir(config['last_perf_import_dir']):
                     self.last_perf_import_dir = config['last_perf_import_dir']
         except Exception:
@@ -332,21 +289,16 @@ class ConfigMixin:
 
     def _save_last_perf_import_dir(self):
         try:
-            config = {}
-            if os.path.exists(self.CONFIG_FILENAME):
-                with open(self.CONFIG_FILENAME, 'r') as f:
-                    config = json.load(f)
+            config = self._read_config()
             config['last_perf_import_dir'] = self.last_perf_import_dir
-            with open(self.CONFIG_FILENAME, 'w') as f:
-                json.dump(config, f)
+            self._write_config(config)
         except Exception:
             pass
 
     def _load_last_adcp_import_dir(self):
         try:
-            if os.path.exists(self.CONFIG_FILENAME):
-                with open(self.CONFIG_FILENAME, 'r') as f:
-                    config = json.load(f)
+            config = self._read_config()
+            if config:
                 if 'last_adcp_import_dir' in config and os.path.isdir(config['last_adcp_import_dir']):
                     self.last_adcp_import_dir = config['last_adcp_import_dir']
         except Exception:
@@ -354,21 +306,16 @@ class ConfigMixin:
 
     def _save_last_adcp_import_dir(self):
         try:
-            config = {}
-            if os.path.exists(self.CONFIG_FILENAME):
-                with open(self.CONFIG_FILENAME, 'r') as f:
-                    config = json.load(f)
+            config = self._read_config()
             config['last_adcp_import_dir'] = self.last_adcp_import_dir
-            with open(self.CONFIG_FILENAME, 'w') as f:
-                json.dump(config, f)
+            self._write_config(config)
         except Exception:
             pass
 
     def _load_last_shapefile_dir(self):
         try:
-            if os.path.exists(self.CONFIG_FILENAME):
-                with open(self.CONFIG_FILENAME, 'r') as f:
-                    config = json.load(f)
+            config = self._read_config()
+            if config:
                 if 'last_shapefile_dir' in config and os.path.isdir(config['last_shapefile_dir']):
                     self.last_shapefile_dir = config['last_shapefile_dir']
         except Exception:
@@ -376,13 +323,9 @@ class ConfigMixin:
 
     def _save_last_shapefile_dir(self):
         try:
-            config = {}
-            if os.path.exists(self.CONFIG_FILENAME):
-                with open(self.CONFIG_FILENAME, 'r') as f:
-                    config = json.load(f)
+            config = self._read_config()
             config['last_shapefile_dir'] = self.last_shapefile_dir
-            with open(self.CONFIG_FILENAME, 'w') as f:
-                json.dump(config, f)
+            self._write_config(config)
         except Exception:
             pass
 
@@ -390,9 +333,8 @@ class ConfigMixin:
         try:
             defaults = self._default_export_type_options()
             self.export_type_options = dict(defaults)
-            if os.path.exists(self.CONFIG_FILENAME):
-                with open(self.CONFIG_FILENAME, "r") as f:
-                    config = json.load(f)
+            config = self._read_config()
+            if config:
                 saved = config.get("export_type_options", {})
                 if isinstance(saved, dict):
                     migrated = dict(saved)
@@ -417,10 +359,7 @@ class ConfigMixin:
 
     def _save_export_type_options(self):
         try:
-            config = {}
-            if os.path.exists(self.CONFIG_FILENAME):
-                with open(self.CONFIG_FILENAME, "r") as f:
-                    config = json.load(f)
+            config = self._read_config()
             defaults = self._default_export_type_options()
             current = getattr(self, "export_type_options", defaults) or defaults
             current = self._normalize_geotiff_export_type_options(current)
@@ -428,8 +367,7 @@ class ConfigMixin:
             config["export_type_options"] = {
                 key: bool(current.get(key, defaults[key])) for key in defaults
             }
-            with open(self.CONFIG_FILENAME, "w") as f:
-                json.dump(config, f)
+            self._write_config(config)
         except Exception:
             pass
 
@@ -484,9 +422,8 @@ class ConfigMixin:
         defaults = self._default_gmrt_import_options()
         options = dict(defaults)
         try:
-            if os.path.exists(self.CONFIG_FILENAME):
-                with open(self.CONFIG_FILENAME, "r") as f:
-                    config = json.load(f)
+            config = self._read_config()
+            if config:
                 saved = config.get("gmrt_import_options", {})
                 if isinstance(saved, dict):
                     options = self._normalize_gmrt_import_options(saved)
@@ -496,17 +433,13 @@ class ConfigMixin:
 
     def _save_gmrt_import_options(self):
         try:
-            config = {}
-            if os.path.exists(self.CONFIG_FILENAME):
-                with open(self.CONFIG_FILENAME, "r") as f:
-                    config = json.load(f)
+            config = self._read_config()
             defaults = self._default_gmrt_import_options()
             current = getattr(self, "gmrt_import_options", defaults) or defaults
             normalized = self._normalize_gmrt_import_options(current)
             self.gmrt_import_options = normalized
             config["gmrt_import_options"] = normalized
-            with open(self.CONFIG_FILENAME, "w") as f:
-                json.dump(config, f)
+            self._write_config(config)
         except Exception:
             pass
 
@@ -592,9 +525,8 @@ class ConfigMixin:
     def _load_shaded_relief_cmap(self):
         try:
             self.shaded_relief_cmap = DEFAULT_SHADED_RELIEF_CMAP
-            if os.path.exists(self.CONFIG_FILENAME):
-                with open(self.CONFIG_FILENAME, "r") as f:
-                    config = json.load(f)
+            config = self._read_config()
+            if config:
                 saved = config.get("shaded_relief_cmap")
                 if saved is not None:
                     self.shaded_relief_cmap = self._normalize_shaded_relief_cmap(saved)
@@ -605,9 +537,8 @@ class ConfigMixin:
         """On-screen colorbar preference. Missing config means off."""
         self.show_map_colorbar_var = False
         try:
-            if os.path.exists(self.CONFIG_FILENAME):
-                with open(self.CONFIG_FILENAME, "r") as f:
-                    config = json.load(f)
+            config = self._read_config()
+            if config:
                 if "show_map_colorbar" in config:
                     self.show_map_colorbar_var = bool(config.get("show_map_colorbar"))
         except Exception:
@@ -620,13 +551,9 @@ class ConfigMixin:
 
     def _save_show_map_colorbar(self):
         try:
-            config = {}
-            if os.path.exists(self.CONFIG_FILENAME):
-                with open(self.CONFIG_FILENAME, "r") as f:
-                    config = json.load(f)
+            config = self._read_config()
             config["show_map_colorbar"] = bool(getattr(self, "show_map_colorbar_var", False))
-            with open(self.CONFIG_FILENAME, "w") as f:
-                json.dump(config, f, indent=2)
+            self._write_config(config)
         except Exception:
             pass
 
@@ -746,9 +673,8 @@ class ConfigMixin:
         """On-screen legend preference. Missing config means off."""
         self.show_map_legend_var = False
         try:
-            if os.path.exists(self.CONFIG_FILENAME):
-                with open(self.CONFIG_FILENAME, "r") as f:
-                    config = json.load(f)
+            config = self._read_config()
+            if config:
                 if "show_map_legend" in config:
                     self.show_map_legend_var = bool(config.get("show_map_legend"))
         except Exception:
@@ -761,13 +687,9 @@ class ConfigMixin:
 
     def _save_show_map_legend(self):
         try:
-            config = {}
-            if os.path.exists(self.CONFIG_FILENAME):
-                with open(self.CONFIG_FILENAME, "r") as f:
-                    config = json.load(f)
+            config = self._read_config()
             config["show_map_legend"] = bool(getattr(self, "show_map_legend_var", False))
-            with open(self.CONFIG_FILENAME, "w") as f:
-                json.dump(config, f, indent=2)
+            self._write_config(config)
         except Exception:
             pass
 
@@ -775,9 +697,8 @@ class ConfigMixin:
         """On-screen waypoint labels. Missing config means on."""
         self.show_point_labels_var = True
         try:
-            if os.path.exists(self.CONFIG_FILENAME):
-                with open(self.CONFIG_FILENAME, "r") as f:
-                    config = json.load(f)
+            config = self._read_config()
+            if config:
                 if "show_point_labels" in config:
                     self.show_point_labels_var = bool(config.get("show_point_labels"))
         except Exception:
@@ -790,13 +711,9 @@ class ConfigMixin:
 
     def _save_show_point_labels(self):
         try:
-            config = {}
-            if os.path.exists(self.CONFIG_FILENAME):
-                with open(self.CONFIG_FILENAME, "r") as f:
-                    config = json.load(f)
+            config = self._read_config()
             config["show_point_labels"] = bool(getattr(self, "show_point_labels_var", True))
-            with open(self.CONFIG_FILENAME, "w") as f:
-                json.dump(config, f, indent=2)
+            self._write_config(config)
         except Exception:
             pass
 
@@ -804,9 +721,8 @@ class ConfigMixin:
         """Names drawn along survey lines. Missing config means off."""
         self.show_line_labels_var = False
         try:
-            if os.path.exists(self.CONFIG_FILENAME):
-                with open(self.CONFIG_FILENAME, "r") as f:
-                    config = json.load(f)
+            config = self._read_config()
+            if config:
                 if "show_line_labels" in config:
                     self.show_line_labels_var = bool(config.get("show_line_labels"))
         except Exception:
@@ -819,13 +735,9 @@ class ConfigMixin:
 
     def _save_show_line_labels(self):
         try:
-            config = {}
-            if os.path.exists(self.CONFIG_FILENAME):
-                with open(self.CONFIG_FILENAME, "r") as f:
-                    config = json.load(f)
+            config = self._read_config()
             config["show_line_labels"] = bool(getattr(self, "show_line_labels_var", False))
-            with open(self.CONFIG_FILENAME, "w") as f:
-                json.dump(config, f, indent=2)
+            self._write_config(config)
         except Exception:
             pass
 
@@ -833,9 +745,8 @@ class ConfigMixin:
         """Time labels on overview activities. Missing config means off."""
         self.show_overview_activity_time_var = False
         try:
-            if os.path.exists(self.CONFIG_FILENAME):
-                with open(self.CONFIG_FILENAME, "r") as f:
-                    config = json.load(f)
+            config = self._read_config()
+            if config:
                 if "show_overview_activity_time" in config:
                     self.show_overview_activity_time_var = bool(config.get("show_overview_activity_time"))
         except Exception:
@@ -848,13 +759,9 @@ class ConfigMixin:
 
     def _save_show_overview_activity_time(self):
         try:
-            config = {}
-            if os.path.exists(self.CONFIG_FILENAME):
-                with open(self.CONFIG_FILENAME, "r") as f:
-                    config = json.load(f)
+            config = self._read_config()
             config["show_overview_activity_time"] = bool(getattr(self, "show_overview_activity_time_var", False))
-            with open(self.CONFIG_FILENAME, "w") as f:
-                json.dump(config, f, indent=2)
+            self._write_config(config)
         except Exception:
             pass
 
@@ -862,9 +769,8 @@ class ConfigMixin:
         """Larger on-screen depth picture. Missing config means on."""
         self.high_res_screenshot_var = True
         try:
-            if os.path.exists(self.CONFIG_FILENAME):
-                with open(self.CONFIG_FILENAME, "r") as f:
-                    config = json.load(f)
+            config = self._read_config()
+            if config:
                 if "high_res_display" in config:
                     self.high_res_screenshot_var = bool(config.get("high_res_display"))
         except Exception:
@@ -877,27 +783,19 @@ class ConfigMixin:
 
     def _save_high_res_display(self):
         try:
-            config = {}
-            if os.path.exists(self.CONFIG_FILENAME):
-                with open(self.CONFIG_FILENAME, "r") as f:
-                    config = json.load(f)
+            config = self._read_config()
             config["high_res_display"] = bool(getattr(self, "high_res_screenshot_var", True))
-            with open(self.CONFIG_FILENAME, "w") as f:
-                json.dump(config, f, indent=2)
+            self._write_config(config)
         except Exception:
             pass
 
     def _save_shaded_relief_cmap(self):
         try:
-            config = {}
-            if os.path.exists(self.CONFIG_FILENAME):
-                with open(self.CONFIG_FILENAME, "r") as f:
-                    config = json.load(f)
+            config = self._read_config()
             config["shaded_relief_cmap"] = self._normalize_shaded_relief_cmap(
                 getattr(self, "shaded_relief_cmap", DEFAULT_SHADED_RELIEF_CMAP)
             )
-            with open(self.CONFIG_FILENAME, "w") as f:
-                json.dump(config, f, indent=2)
+            self._write_config(config)
         except Exception:
             pass
 
@@ -953,9 +851,8 @@ class ConfigMixin:
         try:
             self.slope_overlay_bands = self._default_slope_overlay_bands()
             self.slope_overlay_opacity = 40
-            if os.path.exists(self.CONFIG_FILENAME):
-                with open(self.CONFIG_FILENAME, "r") as f:
-                    config = json.load(f)
+            config = self._read_config()
+            if config:
                 saved_bands = config.get("slope_overlay_bands")
                 if saved_bands is not None:
                     self.slope_overlay_bands = self._normalize_slope_overlay_bands(saved_bands)
@@ -987,27 +884,20 @@ class ConfigMixin:
     def _save_slope_overlay_opacity(self):
         """Persist slope overlay opacity to the session config file."""
         try:
-            config = {}
-            if os.path.exists(self.CONFIG_FILENAME):
-                with open(self.CONFIG_FILENAME, "r") as f:
-                    config = json.load(f)
+            config = self._read_config()
             try:
                 opacity = max(0, min(100, int(getattr(self, "slope_overlay_opacity", 40))))
             except (TypeError, ValueError):
                 opacity = 40
             self.slope_overlay_opacity = opacity
             config["slope_overlay_opacity"] = opacity
-            with open(self.CONFIG_FILENAME, "w") as f:
-                json.dump(config, f, indent=2)
+            self._write_config(config)
         except Exception:
             pass
 
     def _save_slope_overlay_bands(self):
         try:
-            config = {}
-            if os.path.exists(self.CONFIG_FILENAME):
-                with open(self.CONFIG_FILENAME, "r") as f:
-                    config = json.load(f)
+            config = self._read_config()
             bands = self._normalize_slope_overlay_bands(
                 getattr(self, "slope_overlay_bands", None) or self._default_slope_overlay_bands()
             )
@@ -1021,8 +911,7 @@ class ConfigMixin:
                 opacity = 40
             self.slope_overlay_opacity = opacity
             config["slope_overlay_opacity"] = opacity
-            with open(self.CONFIG_FILENAME, "w") as f:
-                json.dump(config, f, indent=2)
+            self._write_config(config)
         except Exception:
             # Still try to persist opacity even if band save fails
             self._save_slope_overlay_opacity()
@@ -1111,9 +1000,8 @@ class ConfigMixin:
         try:
             self.depth_overlay_bands = self._default_depth_overlay_bands()
             self.depth_overlay_opacity = 40
-            if os.path.exists(self.CONFIG_FILENAME):
-                with open(self.CONFIG_FILENAME, "r") as f:
-                    config = json.load(f)
+            config = self._read_config()
+            if config:
                 saved_bands = config.get("depth_overlay_bands")
                 if saved_bands is not None:
                     self.depth_overlay_bands = self._normalize_depth_overlay_bands(saved_bands)
@@ -1132,27 +1020,20 @@ class ConfigMixin:
     def _save_depth_overlay_opacity(self):
         """Persist depth overlay opacity to the session config file."""
         try:
-            config = {}
-            if os.path.exists(self.CONFIG_FILENAME):
-                with open(self.CONFIG_FILENAME, "r") as f:
-                    config = json.load(f)
+            config = self._read_config()
             try:
                 opacity = max(0, min(100, int(getattr(self, "depth_overlay_opacity", 40))))
             except (TypeError, ValueError):
                 opacity = 40
             self.depth_overlay_opacity = opacity
             config["depth_overlay_opacity"] = opacity
-            with open(self.CONFIG_FILENAME, "w") as f:
-                json.dump(config, f, indent=2)
+            self._write_config(config)
         except Exception:
             pass
 
     def _save_depth_overlay_bands(self):
         try:
-            config = {}
-            if os.path.exists(self.CONFIG_FILENAME):
-                with open(self.CONFIG_FILENAME, "r") as f:
-                    config = json.load(f)
+            config = self._read_config()
             bands = self._normalize_depth_overlay_bands(
                 getattr(self, "depth_overlay_bands", None) or self._default_depth_overlay_bands()
             )
@@ -1164,8 +1045,7 @@ class ConfigMixin:
                 opacity = 40
             self.depth_overlay_opacity = opacity
             config["depth_overlay_opacity"] = opacity
-            with open(self.CONFIG_FILENAME, "w") as f:
-                json.dump(config, f, indent=2)
+            self._write_config(config)
         except Exception:
             self._save_depth_overlay_opacity()
 
@@ -1232,9 +1112,8 @@ class ConfigMixin:
         try:
             defaults = self._default_vert_exag_table()
             self.vert_exag_table = [dict(row) for row in defaults]
-            if os.path.exists(self.CONFIG_FILENAME):
-                with open(self.CONFIG_FILENAME, "r") as f:
-                    config = json.load(f)
+            config = self._read_config()
+            if config:
                 saved = config.get("vert_exag_table")
                 if saved is not None:
                     self.vert_exag_table = self._normalize_vert_exag_table(saved)
@@ -1243,13 +1122,9 @@ class ConfigMixin:
 
     def _save_vert_exag_table(self):
         try:
-            config = {}
-            if os.path.exists(self.CONFIG_FILENAME):
-                with open(self.CONFIG_FILENAME, "r") as f:
-                    config = json.load(f)
+            config = self._read_config()
             table = getattr(self, "vert_exag_table", None) or self._default_vert_exag_table()
             config["vert_exag_table"] = self._normalize_vert_exag_table(table)
-            with open(self.CONFIG_FILENAME, "w") as f:
-                json.dump(config, f, indent=2)
+            self._write_config(config)
         except Exception:
             pass

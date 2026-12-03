@@ -912,9 +912,8 @@ class CalibrationMixin:
 
     def _load_last_cal_import_dir(self):
         try:
-            if os.path.exists(self.CONFIG_FILENAME):
-                with open(self.CONFIG_FILENAME, 'r') as f:
-                    config = json.load(f)
+            config = self._read_config()
+            if config:
                 if 'last_cal_import_dir' in config and os.path.isdir(config['last_cal_import_dir']):
                     self.last_cal_import_dir = config['last_cal_import_dir']
         except Exception:
@@ -922,13 +921,9 @@ class CalibrationMixin:
 
     def _save_last_cal_import_dir(self):
         try:
-            config = {}
-            if os.path.exists(self.CONFIG_FILENAME):
-                with open(self.CONFIG_FILENAME, 'r') as f:
-                    config = json.load(f)
+            config = self._read_config()
             config['last_cal_import_dir'] = self.last_cal_import_dir
-            with open(self.CONFIG_FILENAME, 'w') as f:
-                json.dump(config, f)
+            self._write_config(config)
         except Exception:
             pass
 
