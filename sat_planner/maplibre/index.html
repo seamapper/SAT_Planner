@@ -892,7 +892,47 @@
       scheduleFit(west, south, east, north);
     };
 
+    // A NOAA chart tile that could not be fetched (the local server answers
+    // 503) is retried a few times, with growing waits, so it does not stay
+    // blank until the view moves. The count for a tile resets once it loads.
+    var NOAA_RETRY_DELAYS_MS = [3000, 10000, 30000];
+    var noaaRetries = {};
+
+    function noaaTileKey(canonical) {
+      return canonical.z + "/" + canonical.x + "/" + canonical.y;
+    }
+
+    function retryNoaaTile(canonical) {
+      var key = noaaTileKey(canonical);
+      var attempt = noaaRetries[key] || 0;
+      if (attempt >= NOAA_RETRY_DELAYS_MS.length) {
+        return;
+      }
+      noaaRetries[key] = attempt + 1;
+      setTimeout(function () {
+        if (!map.getSource("noaa")) {
+          return;
+        }
+        try {
+          // Reloads the tile only if it is still in view.
+          map.refreshTiles("noaa", [{ x: canonical.x, y: canonical.y, z: canonical.z }]);
+        } catch (err) {
+          console.error(err);
+        }
+      }, NOAA_RETRY_DELAYS_MS[attempt]);
+    }
+
+    map.on("sourcedata", function (event) {
+      if (event && event.sourceId === "noaa" && event.tile && event.tile.state === "loaded") {
+        delete noaaRetries[noaaTileKey(event.tile.tileID.canonical)];
+      }
+    });
+
     map.on("error", function (event) {
+      if (event && event.sourceId === "noaa" && event.tile && event.tile.tileID) {
+        retryNoaaTile(event.tile.tileID.canonical);
+        return;
+      }
       console.error(event && event.error ? event.error : event);
     });
   </script>

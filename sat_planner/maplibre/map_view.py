@@ -88,8 +88,8 @@ def _tile_bbox_3857(z, x, y):
 def _noaa_tile_png(z, x, y):
     """Fetch one NOAA ENC tile. Returns (png_bytes, ok).
 
-    A failed fetch gives a transparent tile with ok False. Failures are not
-    cached, so the next request for that tile tries the chart service again.
+    A failed fetch gives (None, False). Failures are not cached, so the next
+    request for that tile tries the chart service again.
     """
     key = (z, x, y)
     with _NOAA_CACHE_LOCK:
@@ -112,7 +112,7 @@ def _noaa_tile_png(z, x, y):
     except Exception:
         data = None
     if data is None:
-        return _TRANSPARENT_PNG, False
+        return None, False
     with _NOAA_CACHE_LOCK:
         _NOAA_CACHE[key] = data
         _NOAA_CACHE.move_to_end(key)
@@ -140,13 +140,19 @@ def _handler_class(directory):
                     self._send_bytes(_TRANSPARENT_PNG, "image/png", True)
                     return
                 data, fetched = _noaa_tile_png(z, x, y)
-                # A stand-in tile for a failed fetch must not be kept by the web view either.
-                self._send_bytes(data, "image/png", True, cache=fetched, no_store=not fetched)
+                if fetched:
+                    self._send_bytes(data, "image/png", True, cache=True)
+                else:
+                    # 503, not a blank image: the map marks the tile as failed
+                    # and asks for it again (see retryNoaaTile in index.html).
+                    # MapLibre treats 404 as "no tile here" and would not retry.
+                    self._send_bytes(b"NOAA chart tile unavailable", "text/plain", True,
+                                     no_store=True, status=503)
                 return
             super().do_GET()
 
-        def _send_bytes(self, data, content_type, ok, cache=False, no_store=False):
-            self.send_response(200 if ok else 404)
+        def _send_bytes(self, data, content_type, ok, cache=False, no_store=False, status=None):
+            self.send_response(status if status is not None else (200 if ok else 404))
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(data)))
             if no_store:
