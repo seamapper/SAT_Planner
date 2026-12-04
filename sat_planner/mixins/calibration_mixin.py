@@ -917,21 +917,10 @@ class CalibrationMixin:
             self._publish_drag_handles()
 
     def _load_last_cal_import_dir(self):
-        try:
-            config = self._read_config()
-            if config:
-                if 'last_cal_import_dir' in config and os.path.isdir(config['last_cal_import_dir']):
-                    self.last_cal_import_dir = config['last_cal_import_dir']
-        except Exception:
-            logger.debug("Error ignored", exc_info=True)
+        self._load_dir_setting("last_cal_import_dir")
 
     def _save_last_cal_import_dir(self):
-        try:
-            config = self._read_config()
-            config['last_cal_import_dir'] = self.last_cal_import_dir
-            self._write_config(config)
-        except Exception:
-            logger.debug("Error ignored", exc_info=True)
+        self._save_dir_setting("last_cal_import_dir")
 
     def _clear_calibration_lines(self):
         self.pitch_line_points = []
@@ -1973,20 +1962,10 @@ class CalibrationMixin:
                         )
                     if params.get('geotiff_nan_value') is not None and hasattr(self, '_set_geotiff_nan_cutoff'):
                         self._set_geotiff_nan_cutoff(params.get('geotiff_nan_value'), update_entry=True)
-                    if 'show_contours_var' in params:
-                        self.show_contours_var = bool(params.get('show_contours_var'))
-                        if hasattr(self, 'show_contours_checkbox'):
-                            self.show_contours_checkbox.blockSignals(True)
-                            self.show_contours_checkbox.setChecked(self.show_contours_var)
-                            self.show_contours_checkbox.blockSignals(False)
-                    if params.get('contour_interval_m') is not None:
-                        try:
-                            self._set_deferred_field_by_attr(
-                                'contour_interval_entry',
-                                f"{float(params.get('contour_interval_m')):g}",
-                            )
-                        except Exception:
-                            logger.debug("Error ignored", exc_info=True)
+                    self._apply_contour_params_from_params(
+                        params,
+                        lambda text: self._set_deferred_field_by_attr('contour_interval_entry', text),
+                    )
                     self._apply_geotiff_viz_params_from_params(params)
                 except Exception:
                     logger.debug("Error ignored", exc_info=True)

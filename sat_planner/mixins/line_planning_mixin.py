@@ -926,14 +926,7 @@ class LinePlanningMixin:
                 except Exception:
                     logger.debug("Error ignored", exc_info=True)
                 try:
-                    if "show_contours_var" in sidecar_params:
-                        self.show_contours_var = bool(sidecar_params.get("show_contours_var"))
-                        if hasattr(self, "show_contours_checkbox"):
-                            self.show_contours_checkbox.blockSignals(True)
-                            self.show_contours_checkbox.setChecked(self.show_contours_var)
-                            self.show_contours_checkbox.blockSignals(False)
-                    if sidecar_params.get("contour_interval_m") is not None and hasattr(self, "contour_interval_entry"):
-                        self.contour_interval_entry.setText(f"{float(sidecar_params.get('contour_interval_m')):g}")
+                    self._apply_contour_params_from_params(sidecar_params)
                 except Exception:
                     logger.debug("Error ignored", exc_info=True)
                 self._apply_geotiff_viz_params_from_params(sidecar_params)

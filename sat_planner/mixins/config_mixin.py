@@ -1,5 +1,7 @@
 """
 Config: load/save last-used directories to/from JSON config file.
+Shared helpers: _save_config_value, _load_dir_setting, _save_dir_setting,
+_load_bool_setting, _save_bool_setting, _apply_contour_params_from_params.
 _load_last_used_dir, _save_last_used_dir, _load_last_overview_dir, _save_last_overview_dir,
 _load_last_geotiff_dir, _save_last_geotiff_dir,
 _load_last_backscatter_dir, _save_last_backscatter_dir,
@@ -83,227 +85,131 @@ class ConfigMixin:
             opts["geotiff_view"] = False
         return opts
 
-    def _load_last_used_dir(self):
+    def _save_config_value(self, key, value):
+        """Store one value in the config file, keeping the other settings."""
         try:
             config = self._read_config()
-            if config:
-                if 'last_used_dir' in config and os.path.isdir(config['last_used_dir']):
-                    self.last_used_dir = config['last_used_dir']
+            config[key] = value
+            self._write_config(config)
         except Exception:
             logger.debug("Error ignored", exc_info=True)
+
+    def _load_dir_setting(self, key):
+        """Set the attribute named key to the saved folder, if it still exists."""
+        try:
+            config = self._read_config()
+            folder = config.get(key) if config else None
+            if folder and os.path.isdir(folder):
+                setattr(self, key, folder)
+        except Exception:
+            logger.debug("Error ignored", exc_info=True)
+
+    def _save_dir_setting(self, key):
+        """Save the attribute named key under the same config key."""
+        try:
+            folder = getattr(self, key)
+        except AttributeError:
+            logger.debug("Error ignored", exc_info=True)
+            return
+        self._save_config_value(key, folder)
+
+    def _load_bool_setting(self, key, attr, default, checkbox_attr=None):
+        """Set attr from the saved boolean (default when missing or unreadable) and sync its checkbox."""
+        value = default
+        try:
+            config = self._read_config()
+            if config and key in config:
+                value = bool(config.get(key))
+        except Exception:
+            logger.debug("Error ignored", exc_info=True)
+            value = default
+        setattr(self, attr, value)
+        checkbox = getattr(self, checkbox_attr, None) if checkbox_attr else None
+        if checkbox is not None:
+            checkbox.blockSignals(True)
+            checkbox.setChecked(value)
+            checkbox.blockSignals(False)
+
+    def _save_bool_setting(self, key, attr, default):
+        self._save_config_value(key, bool(getattr(self, attr, default)))
+
+    def _load_last_used_dir(self):
+        self._load_dir_setting("last_used_dir")
 
     def _save_last_used_dir(self):
-        try:
-            config = self._read_config()
-            config['last_used_dir'] = self.last_used_dir
-            self._write_config(config)
-        except Exception:
-            logger.debug("Error ignored", exc_info=True)
+        self._save_dir_setting("last_used_dir")
 
     def _load_last_overview_dir(self):
-        try:
-            config = self._read_config()
-            if config:
-                folder = config.get('last_overview_dir')
-                if folder and os.path.isdir(folder):
-                    self.last_overview_dir = folder
-        except Exception:
-            logger.debug("Error ignored", exc_info=True)
+        self._load_dir_setting("last_overview_dir")
 
     def _save_last_overview_dir(self):
-        try:
-            config = self._read_config()
-            config['last_overview_dir'] = self.last_overview_dir
-            self._write_config(config)
-        except Exception:
-            logger.debug("Error ignored", exc_info=True)
+        self._save_dir_setting("last_overview_dir")
 
     def _load_last_geotiff_dir(self):
-        try:
-            config = self._read_config()
-            if config:
-                if 'last_geotiff_dir' in config and os.path.isdir(config['last_geotiff_dir']):
-                    self.last_geotiff_dir = config['last_geotiff_dir']
-        except Exception:
-            logger.debug("Error ignored", exc_info=True)
+        self._load_dir_setting("last_geotiff_dir")
 
     def _save_last_geotiff_dir(self):
-        try:
-            config = self._read_config()
-            config['last_geotiff_dir'] = self.last_geotiff_dir
-            self._write_config(config)
-        except Exception:
-            logger.debug("Error ignored", exc_info=True)
+        self._save_dir_setting("last_geotiff_dir")
 
     def _load_last_backscatter_dir(self):
-        try:
-            config = self._read_config()
-            if config:
-                if 'last_backscatter_dir' in config and os.path.isdir(config['last_backscatter_dir']):
-                    self.last_backscatter_dir = config['last_backscatter_dir']
-        except Exception:
-            logger.debug("Error ignored", exc_info=True)
+        self._load_dir_setting("last_backscatter_dir")
 
     def _save_last_backscatter_dir(self):
-        try:
-            config = self._read_config()
-            config['last_backscatter_dir'] = self.last_backscatter_dir
-            self._write_config(config)
-        except Exception:
-            logger.debug("Error ignored", exc_info=True)
+        self._save_dir_setting("last_backscatter_dir")
 
     def _load_last_backscatter_import_dir(self):
-        try:
-            config = self._read_config()
-            if config:
-                if 'last_backscatter_import_dir' in config and os.path.isdir(config['last_backscatter_import_dir']):
-                    self.last_backscatter_import_dir = config['last_backscatter_import_dir']
-        except Exception:
-            logger.debug("Error ignored", exc_info=True)
+        self._load_dir_setting("last_backscatter_import_dir")
 
     def _save_last_backscatter_import_dir(self):
-        try:
-            config = self._read_config()
-            config['last_backscatter_import_dir'] = self.last_backscatter_import_dir
-            self._write_config(config)
-        except Exception:
-            logger.debug("Error ignored", exc_info=True)
+        self._save_dir_setting("last_backscatter_import_dir")
 
     def _load_last_backscatter_export_dir(self):
-        try:
-            config = self._read_config()
-            if config:
-                if 'last_backscatter_export_dir' in config and os.path.isdir(config['last_backscatter_export_dir']):
-                    self.last_backscatter_export_dir = config['last_backscatter_export_dir']
-        except Exception:
-            logger.debug("Error ignored", exc_info=True)
+        self._load_dir_setting("last_backscatter_export_dir")
 
     def _save_last_backscatter_export_dir(self):
-        try:
-            config = self._read_config()
-            config['last_backscatter_export_dir'] = self.last_backscatter_export_dir
-            self._write_config(config)
-        except Exception:
-            logger.debug("Error ignored", exc_info=True)
+        self._save_dir_setting("last_backscatter_export_dir")
 
     def _load_last_survey_params_dir(self):
-        try:
-            config = self._read_config()
-            if config:
-                if 'last_survey_params_dir' in config and os.path.isdir(config['last_survey_params_dir']):
-                    self.last_survey_params_dir = config['last_survey_params_dir']
-        except Exception:
-            logger.debug("Error ignored", exc_info=True)
+        self._load_dir_setting("last_survey_params_dir")
 
     def _save_last_survey_params_dir(self):
-        try:
-            config = self._read_config()
-            config['last_survey_params_dir'] = self.last_survey_params_dir
-            self._write_config(config)
-        except Exception:
-            logger.debug("Error ignored", exc_info=True)
+        self._save_dir_setting("last_survey_params_dir")
 
     def _load_last_export_dir(self):
-        try:
-            config = self._read_config()
-            if config:
-                if 'last_export_dir' in config and os.path.isdir(config['last_export_dir']):
-                    self.last_export_dir = config['last_export_dir']
-        except Exception:
-            logger.debug("Error ignored", exc_info=True)
+        self._load_dir_setting("last_export_dir")
 
     def _save_last_export_dir(self):
-        try:
-            config = self._read_config()
-            config['last_export_dir'] = self.last_export_dir
-            self._write_config(config)
-        except Exception:
-            logger.debug("Error ignored", exc_info=True)
+        self._save_dir_setting("last_export_dir")
 
     def _load_last_ref_import_dir(self):
-        try:
-            config = self._read_config()
-            if config:
-                if 'last_ref_import_dir' in config and os.path.isdir(config['last_ref_import_dir']):
-                    self.last_ref_import_dir = config['last_ref_import_dir']
-        except Exception:
-            logger.debug("Error ignored", exc_info=True)
+        self._load_dir_setting("last_ref_import_dir")
 
     def _save_last_ref_import_dir(self):
-        try:
-            config = self._read_config()
-            config['last_ref_import_dir'] = self.last_ref_import_dir
-            self._write_config(config)
-        except Exception:
-            logger.debug("Error ignored", exc_info=True)
+        self._save_dir_setting("last_ref_import_dir")
 
     def _load_last_line_import_dir(self):
-        try:
-            config = self._read_config()
-            if config:
-                if 'last_line_import_dir' in config and os.path.isdir(config['last_line_import_dir']):
-                    self.last_line_import_dir = config['last_line_import_dir']
-        except Exception:
-            logger.debug("Error ignored", exc_info=True)
+        self._load_dir_setting("last_line_import_dir")
 
     def _save_last_line_import_dir(self):
-        try:
-            config = self._read_config()
-            config['last_line_import_dir'] = self.last_line_import_dir
-            self._write_config(config)
-        except Exception:
-            logger.debug("Error ignored", exc_info=True)
+        self._save_dir_setting("last_line_import_dir")
 
     def _load_last_perf_import_dir(self):
-        try:
-            config = self._read_config()
-            if config:
-                if 'last_perf_import_dir' in config and os.path.isdir(config['last_perf_import_dir']):
-                    self.last_perf_import_dir = config['last_perf_import_dir']
-        except Exception:
-            logger.debug("Error ignored", exc_info=True)
+        self._load_dir_setting("last_perf_import_dir")
 
     def _save_last_perf_import_dir(self):
-        try:
-            config = self._read_config()
-            config['last_perf_import_dir'] = self.last_perf_import_dir
-            self._write_config(config)
-        except Exception:
-            logger.debug("Error ignored", exc_info=True)
+        self._save_dir_setting("last_perf_import_dir")
 
     def _load_last_adcp_import_dir(self):
-        try:
-            config = self._read_config()
-            if config:
-                if 'last_adcp_import_dir' in config and os.path.isdir(config['last_adcp_import_dir']):
-                    self.last_adcp_import_dir = config['last_adcp_import_dir']
-        except Exception:
-            logger.debug("Error ignored", exc_info=True)
+        self._load_dir_setting("last_adcp_import_dir")
 
     def _save_last_adcp_import_dir(self):
-        try:
-            config = self._read_config()
-            config['last_adcp_import_dir'] = self.last_adcp_import_dir
-            self._write_config(config)
-        except Exception:
-            logger.debug("Error ignored", exc_info=True)
+        self._save_dir_setting("last_adcp_import_dir")
 
     def _load_last_shapefile_dir(self):
-        try:
-            config = self._read_config()
-            if config:
-                if 'last_shapefile_dir' in config and os.path.isdir(config['last_shapefile_dir']):
-                    self.last_shapefile_dir = config['last_shapefile_dir']
-        except Exception:
-            logger.debug("Error ignored", exc_info=True)
+        self._load_dir_setting("last_shapefile_dir")
 
     def _save_last_shapefile_dir(self):
-        try:
-            config = self._read_config()
-            config['last_shapefile_dir'] = self.last_shapefile_dir
-            self._write_config(config)
-        except Exception:
-            logger.debug("Error ignored", exc_info=True)
+        self._save_dir_setting("last_shapefile_dir")
 
     def _load_export_type_options(self):
         try:
@@ -511,27 +417,10 @@ class ConfigMixin:
 
     def _load_show_map_colorbar(self):
         """On-screen colorbar preference. Missing config means off."""
-        self.show_map_colorbar_var = False
-        try:
-            config = self._read_config()
-            if config:
-                if "show_map_colorbar" in config:
-                    self.show_map_colorbar_var = bool(config.get("show_map_colorbar"))
-        except Exception:
-            self.show_map_colorbar_var = False
-        checkbox = getattr(self, "show_map_colorbar_checkbox", None)
-        if checkbox is not None:
-            checkbox.blockSignals(True)
-            checkbox.setChecked(self.show_map_colorbar_var)
-            checkbox.blockSignals(False)
+        self._load_bool_setting("show_map_colorbar", "show_map_colorbar_var", False, "show_map_colorbar_checkbox")
 
     def _save_show_map_colorbar(self):
-        try:
-            config = self._read_config()
-            config["show_map_colorbar"] = bool(getattr(self, "show_map_colorbar_var", False))
-            self._write_config(config)
-        except Exception:
-            logger.debug("Error ignored", exc_info=True)
+        self._save_bool_setting("show_map_colorbar", "show_map_colorbar_var", False)
 
     def _startup_layer_visibility(self, overview=False):
         if overview:
@@ -647,123 +536,38 @@ class ConfigMixin:
 
     def _load_show_map_legend(self):
         """On-screen legend preference. Missing config means off."""
-        self.show_map_legend_var = False
-        try:
-            config = self._read_config()
-            if config:
-                if "show_map_legend" in config:
-                    self.show_map_legend_var = bool(config.get("show_map_legend"))
-        except Exception:
-            self.show_map_legend_var = False
-        checkbox = getattr(self, "show_map_legend_checkbox", None)
-        if checkbox is not None:
-            checkbox.blockSignals(True)
-            checkbox.setChecked(self.show_map_legend_var)
-            checkbox.blockSignals(False)
+        self._load_bool_setting("show_map_legend", "show_map_legend_var", False, "show_map_legend_checkbox")
 
     def _save_show_map_legend(self):
-        try:
-            config = self._read_config()
-            config["show_map_legend"] = bool(getattr(self, "show_map_legend_var", False))
-            self._write_config(config)
-        except Exception:
-            logger.debug("Error ignored", exc_info=True)
+        self._save_bool_setting("show_map_legend", "show_map_legend_var", False)
 
     def _load_show_point_labels(self):
         """On-screen waypoint labels. Missing config means on."""
-        self.show_point_labels_var = True
-        try:
-            config = self._read_config()
-            if config:
-                if "show_point_labels" in config:
-                    self.show_point_labels_var = bool(config.get("show_point_labels"))
-        except Exception:
-            self.show_point_labels_var = True
-        checkbox = getattr(self, "show_point_labels_checkbox", None)
-        if checkbox is not None:
-            checkbox.blockSignals(True)
-            checkbox.setChecked(self.show_point_labels_var)
-            checkbox.blockSignals(False)
+        self._load_bool_setting("show_point_labels", "show_point_labels_var", True, "show_point_labels_checkbox")
 
     def _save_show_point_labels(self):
-        try:
-            config = self._read_config()
-            config["show_point_labels"] = bool(getattr(self, "show_point_labels_var", True))
-            self._write_config(config)
-        except Exception:
-            logger.debug("Error ignored", exc_info=True)
+        self._save_bool_setting("show_point_labels", "show_point_labels_var", True)
 
     def _load_show_line_labels(self):
         """Names drawn along survey lines. Missing config means off."""
-        self.show_line_labels_var = False
-        try:
-            config = self._read_config()
-            if config:
-                if "show_line_labels" in config:
-                    self.show_line_labels_var = bool(config.get("show_line_labels"))
-        except Exception:
-            self.show_line_labels_var = False
-        checkbox = getattr(self, "show_line_labels_checkbox", None)
-        if checkbox is not None:
-            checkbox.blockSignals(True)
-            checkbox.setChecked(self.show_line_labels_var)
-            checkbox.blockSignals(False)
+        self._load_bool_setting("show_line_labels", "show_line_labels_var", False, "show_line_labels_checkbox")
 
     def _save_show_line_labels(self):
-        try:
-            config = self._read_config()
-            config["show_line_labels"] = bool(getattr(self, "show_line_labels_var", False))
-            self._write_config(config)
-        except Exception:
-            logger.debug("Error ignored", exc_info=True)
+        self._save_bool_setting("show_line_labels", "show_line_labels_var", False)
 
     def _load_show_overview_activity_time(self):
         """Time labels on overview activities. Missing config means off."""
-        self.show_overview_activity_time_var = False
-        try:
-            config = self._read_config()
-            if config:
-                if "show_overview_activity_time" in config:
-                    self.show_overview_activity_time_var = bool(config.get("show_overview_activity_time"))
-        except Exception:
-            self.show_overview_activity_time_var = False
-        checkbox = getattr(self, "show_overview_activity_time_checkbox", None)
-        if checkbox is not None:
-            checkbox.blockSignals(True)
-            checkbox.setChecked(self.show_overview_activity_time_var)
-            checkbox.blockSignals(False)
+        self._load_bool_setting("show_overview_activity_time", "show_overview_activity_time_var", False, "show_overview_activity_time_checkbox")
 
     def _save_show_overview_activity_time(self):
-        try:
-            config = self._read_config()
-            config["show_overview_activity_time"] = bool(getattr(self, "show_overview_activity_time_var", False))
-            self._write_config(config)
-        except Exception:
-            logger.debug("Error ignored", exc_info=True)
+        self._save_bool_setting("show_overview_activity_time", "show_overview_activity_time_var", False)
 
     def _load_high_res_display(self):
         """Larger on-screen depth picture. Missing config means on."""
-        self.high_res_screenshot_var = True
-        try:
-            config = self._read_config()
-            if config:
-                if "high_res_display" in config:
-                    self.high_res_screenshot_var = bool(config.get("high_res_display"))
-        except Exception:
-            self.high_res_screenshot_var = True
-        checkbox = getattr(self, "high_res_screenshot_checkbox", None)
-        if checkbox is not None:
-            checkbox.blockSignals(True)
-            checkbox.setChecked(self.high_res_screenshot_var)
-            checkbox.blockSignals(False)
+        self._load_bool_setting("high_res_display", "high_res_screenshot_var", True, "high_res_screenshot_checkbox")
 
     def _save_high_res_display(self):
-        try:
-            config = self._read_config()
-            config["high_res_display"] = bool(getattr(self, "high_res_screenshot_var", True))
-            self._write_config(config)
-        except Exception:
-            logger.debug("Error ignored", exc_info=True)
+        self._save_bool_setting("high_res_display", "high_res_screenshot_var", True)
 
     def _save_shaded_relief_cmap(self):
         try:
@@ -1083,6 +887,31 @@ class ConfigMixin:
         if applied_depth and hasattr(self, "_sync_depth_overlay_opacity_widget"):
             self._sync_depth_overlay_opacity_widget()
         return applied_ve or applied_cmap or applied_slope or applied_depth
+
+    def _apply_contour_params_from_params(self, params, set_interval_text=None):
+        """Apply saved show_contours_var and contour_interval_m from a params dict.
+
+        set_interval_text(text) writes the interval; by default the text goes
+        into contour_interval_entry when that widget exists.
+        """
+        if "show_contours_var" in params:
+            self.show_contours_var = bool(params.get("show_contours_var"))
+            checkbox = getattr(self, "show_contours_checkbox", None)
+            if checkbox is not None:
+                checkbox.blockSignals(True)
+                checkbox.setChecked(self.show_contours_var)
+                checkbox.blockSignals(False)
+        interval = params.get("contour_interval_m")
+        if interval is None:
+            return
+        if set_interval_text is None:
+            if not hasattr(self, "contour_interval_entry"):
+                return
+            set_interval_text = self.contour_interval_entry.setText
+        try:
+            set_interval_text(f"{float(interval):g}")
+        except Exception:
+            logger.debug("Error ignored", exc_info=True)
 
     def _load_vert_exag_table(self):
         try:

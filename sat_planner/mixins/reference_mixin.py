@@ -584,6 +584,109 @@ class ReferenceMixin:
                     used_ref_nums.add(ref_num)
         return imported_lines, suggested
 
+    def _apply_reference_params_to_fields(self, params):
+        """Fill the Reference tab fields from a saved *_params.json dict; missing keys are left alone."""
+        if params.get('central_lat') is not None:
+            self.central_lat_entry.clear()
+            self.central_lat_entry.setText(str(params['central_lat']))
+            if hasattr(self, 'pick_center_btn'):
+                self.pick_center_btn.setStyleSheet("")
+        if params.get('central_lon') is not None:
+            self.central_lon_entry.clear()
+            self.central_lon_entry.setText(str(params['central_lon']))
+        if params.get('line_length') is not None:
+            self.line_length_entry.setText(str(params['line_length']))
+        if params.get('heading') is not None:
+            self.heading_entry.setText(str(params['heading']))
+        if params.get('dist_between_lines') is not None:
+            self.dist_between_lines_entry.setText(str(params['dist_between_lines']))
+        if params.get('num_lines') is not None:
+            self.num_lines_entry.setText(str(params['num_lines']))
+        if params.get('bisect_lead') is not None:
+            self.bisect_lead_entry.setText(str(params['bisect_lead']))
+        if params.get('main_line_lead_in_m') is not None and hasattr(self, 'main_line_lead_in_entry'):
+            self.main_line_lead_in_entry.setText(str(params['main_line_lead_in_m']))
+        if params.get('survey_speed') is not None:
+            self.survey_speed_entry.setText(str(params['survey_speed']))
+        if params.get('crossline_passes') is not None:
+            self.crossline_passes_entry.setText(str(params['crossline_passes']))
+        if params.get('export_name'):
+            self.export_name_entry.clear()
+            self.export_name_entry.setText(params['export_name'])
+        if params.get('offset_direction'):
+            direction = params['offset_direction']
+            if hasattr(self, 'offset_direction_combo'):
+                idx = self.offset_direction_combo.findText(direction)
+                if idx >= 0:
+                    self.offset_direction_combo.setCurrentIndex(idx)
+            self.offset_direction_var = direction
+        if params.get('line_length_multiplier') is not None and hasattr(self, '_update_multiplier_label_len'):
+            self.line_length_multiplier = float(params['line_length_multiplier'])
+            self._update_multiplier_label_len(self.line_length_multiplier)
+        if params.get('dist_between_lines_multiplier') is not None and hasattr(self, '_update_multiplier_label_dist'):
+            self.dist_between_lines_multiplier = float(params['dist_between_lines_multiplier'])
+            self._update_multiplier_label_dist(self.dist_between_lines_multiplier)
+        if params.get('geotiff_nan_value') is not None and hasattr(self, '_set_geotiff_nan_cutoff'):
+            self._set_geotiff_nan_cutoff(params.get('geotiff_nan_value'), update_entry=True)
+        self._apply_contour_params_from_params(params)
+        try:
+            depth_val = params.get('central_point_depth_m')
+            self._depth_at_picked_point = float(depth_val) if depth_val is not None else None
+        except Exception:
+            self._depth_at_picked_point = None
+        if hasattr(self, 'central_pt_depth_value_label'):
+            if self._depth_at_picked_point is not None:
+                self.central_pt_depth_value_label.setText(f"{self._depth_at_picked_point:.1f}")
+            else:
+                self.central_pt_depth_value_label.setText("-")
+        self._apply_geotiff_viz_params_from_params(params)
+
+    def _estimate_reference_fields_from_lines(self, geod):
+        """Fill centre, heading, line length, line count and spacing from the imported lines."""
+        all_points = []
+        for line in self.survey_lines_data:
+            all_points.extend(line)
+        if self.cross_line_data:
+            all_points.extend(self.cross_line_data)
+        if all_points:
+            all_lats = [p[0] for p in all_points]
+            all_lons = [p[1] for p in all_points]
+            central_lat = (min(all_lats) + max(all_lats)) / 2.0
+            central_lon = (min(all_lons) + max(all_lons)) / 2.0
+            self.central_lat_entry.clear()
+            self.central_lat_entry.setText(f"{central_lat:.6f}")
+            if hasattr(self, 'pick_center_btn'):
+                self.pick_center_btn.setStyleSheet("")
+            self.central_lon_entry.clear()
+            self.central_lon_entry.setText(f"{central_lon:.6f}")
+        if len(self.survey_lines_data) > 0:
+            first_line = self.survey_lines_data[0]
+            try:
+                lat1, lon1 = first_line[0]
+                lat2, lon2 = first_line[1]
+                fwd_az, back_az, dist = geod.inv(lon1, lat1, lon2, lat2)
+                heading = fwd_az % 360
+                self.heading_entry.clear()
+                self.heading_entry.setText(f"{heading:.1f}")
+                self.line_length_entry.clear()
+                self.line_length_entry.setText(f"{dist:.1f}")
+            except Exception:
+                logger.debug("Error ignored", exc_info=True)
+        if self.survey_lines_data:
+            self.num_lines_entry.clear()
+            self.num_lines_entry.setText(str(len(self.survey_lines_data)))
+        if len(self.survey_lines_data) > 1:
+            try:
+                line1_mid = ((self.survey_lines_data[0][0][0] + self.survey_lines_data[0][1][0]) / 2,
+                             (self.survey_lines_data[0][0][1] + self.survey_lines_data[0][1][1]) / 2)
+                line2_mid = ((self.survey_lines_data[1][0][0] + self.survey_lines_data[1][1][0]) / 2,
+                             (self.survey_lines_data[1][0][1] + self.survey_lines_data[1][1][1]) / 2)
+                _, _, dist = geod.inv(line1_mid[1], line1_mid[0], line2_mid[1], line2_mid[0])
+                self.dist_between_lines_entry.clear()
+                self.dist_between_lines_entry.setText(f"{dist:.1f}")
+            except Exception:
+                logger.debug("Error ignored", exc_info=True)
+
     def _ref_import_post_import(self, file_path):
         """Shared post-import: validate, load params, populate fields, plot, message."""
         if not self.survey_lines_data and not self.cross_line_data:
@@ -628,118 +731,10 @@ class ReferenceMixin:
                 params = None
         try:
             if params:
-                if params.get('central_lat') is not None:
-                    self.central_lat_entry.clear()
-                    self.central_lat_entry.setText(str(params['central_lat']))
-                    if hasattr(self, 'pick_center_btn'):
-                        self.pick_center_btn.setStyleSheet("")
-                if params.get('central_lon') is not None:
-                    self.central_lon_entry.clear()
-                    self.central_lon_entry.setText(str(params['central_lon']))
-                if params.get('line_length') is not None:
-                    self.line_length_entry.setText(str(params['line_length']))
-                if params.get('heading') is not None:
-                    self.heading_entry.setText(str(params['heading']))
-                if params.get('dist_between_lines') is not None:
-                    self.dist_between_lines_entry.setText(str(params['dist_between_lines']))
-                if params.get('num_lines') is not None:
-                    self.num_lines_entry.setText(str(params['num_lines']))
-                if params.get('bisect_lead') is not None:
-                    self.bisect_lead_entry.setText(str(params['bisect_lead']))
-                if params.get('main_line_lead_in_m') is not None and hasattr(self, 'main_line_lead_in_entry'):
-                    self.main_line_lead_in_entry.setText(str(params['main_line_lead_in_m']))
-                if params.get('survey_speed') is not None:
-                    self.survey_speed_entry.setText(str(params['survey_speed']))
-                if params.get('crossline_passes') is not None:
-                    self.crossline_passes_entry.setText(str(params['crossline_passes']))
-                if params.get('export_name'):
-                    self.export_name_entry.clear()
-                    self.export_name_entry.setText(params['export_name'])
-                if params.get('offset_direction') and hasattr(self, 'offset_direction_combo'):
-                    idx = self.offset_direction_combo.findText(params['offset_direction'])
-                    if idx >= 0:
-                        self.offset_direction_combo.setCurrentIndex(idx)
-                    self.offset_direction_var = params['offset_direction']
-                if params.get('line_length_multiplier') is not None and hasattr(self, '_update_multiplier_label_len'):
-                    self.line_length_multiplier = float(params['line_length_multiplier'])
-                    self._update_multiplier_label_len(self.line_length_multiplier)
-                if params.get('dist_between_lines_multiplier') is not None and hasattr(self, '_update_multiplier_label_dist'):
-                    self.dist_between_lines_multiplier = float(params['dist_between_lines_multiplier'])
-                    self._update_multiplier_label_dist(self.dist_between_lines_multiplier)
-                if params.get('geotiff_nan_value') is not None and hasattr(self, '_set_geotiff_nan_cutoff'):
-                    self._set_geotiff_nan_cutoff(params.get('geotiff_nan_value'), update_entry=True)
-                if 'show_contours_var' in params:
-                    self.show_contours_var = bool(params.get('show_contours_var'))
-                    if hasattr(self, 'show_contours_checkbox'):
-                        self.show_contours_checkbox.blockSignals(True)
-                        self.show_contours_checkbox.setChecked(self.show_contours_var)
-                        self.show_contours_checkbox.blockSignals(False)
-                if params.get('contour_interval_m') is not None and hasattr(self, 'contour_interval_entry'):
-                    try:
-                        self.contour_interval_entry.setText(f"{float(params.get('contour_interval_m')):g}")
-                    except Exception:
-                        logger.debug("Error ignored", exc_info=True)
-                try:
-                    depth_val = params.get('central_point_depth_m')
-                    if depth_val is not None:
-                        self._depth_at_picked_point = float(depth_val)
-                        if hasattr(self, 'central_pt_depth_value_label'):
-                            self.central_pt_depth_value_label.setText(f"{self._depth_at_picked_point:.1f}")
-                    else:
-                        self._depth_at_picked_point = None
-                        if hasattr(self, 'central_pt_depth_value_label'):
-                            self.central_pt_depth_value_label.setText("-")
-                except Exception:
-                    self._depth_at_picked_point = None
-                    if hasattr(self, 'central_pt_depth_value_label'):
-                        self.central_pt_depth_value_label.setText("-")
-                self._apply_geotiff_viz_params_from_params(params)
+                self._apply_reference_params_to_fields(params)
             else:
                 if pyproj is not None:
-                    geod = pyproj.Geod(ellps="WGS84")
-                    all_points = []
-                    for line in self.survey_lines_data:
-                        all_points.extend(line)
-                    if self.cross_line_data:
-                        all_points.extend(self.cross_line_data)
-                    if all_points:
-                        all_lats = [p[0] for p in all_points]
-                        all_lons = [p[1] for p in all_points]
-                        central_lat = (min(all_lats) + max(all_lats)) / 2.0
-                        central_lon = (min(all_lons) + max(all_lons)) / 2.0
-                        self.central_lat_entry.clear()
-                        self.central_lat_entry.setText(f"{central_lat:.6f}")
-                        if hasattr(self, 'pick_center_btn'):
-                            self.pick_center_btn.setStyleSheet("")
-                        self.central_lon_entry.clear()
-                        self.central_lon_entry.setText(f"{central_lon:.6f}")
-                    if len(self.survey_lines_data) > 0:
-                        first_line = self.survey_lines_data[0]
-                        try:
-                            lat1, lon1 = first_line[0]
-                            lat2, lon2 = first_line[1]
-                            fwd_az, back_az, dist = geod.inv(lon1, lat1, lon2, lat2)
-                            heading = fwd_az % 360
-                            self.heading_entry.clear()
-                            self.heading_entry.setText(f"{heading:.1f}")
-                            self.line_length_entry.clear()
-                            self.line_length_entry.setText(f"{dist:.1f}")
-                        except Exception:
-                            logger.debug("Error ignored", exc_info=True)
-                    if self.survey_lines_data:
-                        self.num_lines_entry.clear()
-                        self.num_lines_entry.setText(str(len(self.survey_lines_data)))
-                    if len(self.survey_lines_data) > 1:
-                        try:
-                            line1_mid = ((self.survey_lines_data[0][0][0] + self.survey_lines_data[0][1][0]) / 2,
-                                       (self.survey_lines_data[0][0][1] + self.survey_lines_data[0][1][1]) / 2)
-                            line2_mid = ((self.survey_lines_data[1][0][0] + self.survey_lines_data[1][1][0]) / 2,
-                                       (self.survey_lines_data[1][0][1] + self.survey_lines_data[1][1][1]) / 2)
-                            _, _, dist = geod.inv(line1_mid[1], line1_mid[0], line2_mid[1], line2_mid[0])
-                            self.dist_between_lines_entry.clear()
-                            self.dist_between_lines_entry.setText(f"{dist:.1f}")
-                        except Exception:
-                            logger.debug("Error ignored", exc_info=True)
+                    self._estimate_reference_fields_from_lines(pyproj.Geod(ellps="WGS84"))
                     # Line Length and Separation multipliers from GeoTIFF depth at centroid (no metadata)
                     if (getattr(self, "geotiff_data_array", None) is not None
                             and hasattr(self, "_get_depth_at_point")
@@ -1127,149 +1122,11 @@ class ReferenceMixin:
             # Populate parameter fields from metadata or calculate from lines
             try:
                 if params:
-                    # Use metadata if available
-                    if params.get('central_lat') is not None:
-                        self.central_lat_entry.clear()
-                        self.central_lat_entry.setText(str(params['central_lat']))
-                        if hasattr(self, 'pick_center_btn'):
-                            self.pick_center_btn.setStyleSheet("")
-
-                    if params.get('central_lon') is not None:
-                        self.central_lon_entry.clear()
-                        self.central_lon_entry.setText(str(params['central_lon']))
-
-                    if params.get('line_length') is not None:
-                        self.line_length_entry.setText(str(params['line_length']))
-
-                    if params.get('heading') is not None:
-                        self.heading_entry.setText(str(params['heading']))
-
-                    if params.get('dist_between_lines') is not None:
-                        self.dist_between_lines_entry.setText(str(params['dist_between_lines']))
-
-                    if params.get('num_lines') is not None:
-                        self.num_lines_entry.setText(str(params['num_lines']))
-
-                    if params.get('bisect_lead') is not None:
-                        self.bisect_lead_entry.setText(str(params['bisect_lead']))
-
-                    if params.get('main_line_lead_in_m') is not None and hasattr(self, 'main_line_lead_in_entry'):
-                        self.main_line_lead_in_entry.setText(str(params['main_line_lead_in_m']))
-
-                    if params.get('survey_speed') is not None:
-                        self.survey_speed_entry.setText(str(params['survey_speed']))
-
-                    if params.get('crossline_passes') is not None:
-                        self.crossline_passes_entry.setText(str(params['crossline_passes']))
-                    if params.get('geotiff_nan_value') is not None and hasattr(self, '_set_geotiff_nan_cutoff'):
-                        self._set_geotiff_nan_cutoff(params.get('geotiff_nan_value'), update_entry=True)
-                    if 'show_contours_var' in params:
-                        self.show_contours_var = bool(params.get('show_contours_var'))
-                        if hasattr(self, 'show_contours_checkbox'):
-                            self.show_contours_checkbox.blockSignals(True)
-                            self.show_contours_checkbox.setChecked(self.show_contours_var)
-                            self.show_contours_checkbox.blockSignals(False)
-                    if params.get('contour_interval_m') is not None and hasattr(self, 'contour_interval_entry'):
-                        try:
-                            self.contour_interval_entry.setText(f"{float(params.get('contour_interval_m')):g}")
-                        except Exception:
-                            logger.debug("Error ignored", exc_info=True)
-
-                    if params.get('export_name'):
-                        self.export_name_entry.clear()
-                        self.export_name_entry.setText(params['export_name'])
-
-                    if params.get('offset_direction'):
-                        direction = params['offset_direction']
-                        if hasattr(self, 'offset_direction_combo'):
-                            idx = self.offset_direction_combo.findText(direction)
-                            if idx >= 0:
-                                self.offset_direction_combo.setCurrentIndex(idx)
-                        self.offset_direction_var = direction
-
-                    if params.get('line_length_multiplier') is not None:
-                        self.line_length_multiplier = float(params['line_length_multiplier'])
-                        self._update_multiplier_label_len(self.line_length_multiplier)
-
-                    if params.get('dist_between_lines_multiplier') is not None:
-                        self.dist_between_lines_multiplier = float(params['dist_between_lines_multiplier'])
-                        self._update_multiplier_label_dist(self.dist_between_lines_multiplier)
-                    try:
-                        depth_val = params.get('central_point_depth_m')
-                        if depth_val is not None:
-                            self._depth_at_picked_point = float(depth_val)
-                            if hasattr(self, 'central_pt_depth_value_label'):
-                                self.central_pt_depth_value_label.setText(f"{self._depth_at_picked_point:.1f}")
-                        else:
-                            self._depth_at_picked_point = None
-                            if hasattr(self, 'central_pt_depth_value_label'):
-                                self.central_pt_depth_value_label.setText("-")
-                    except Exception:
-                        self._depth_at_picked_point = None
-                        if hasattr(self, 'central_pt_depth_value_label'):
-                            self.central_pt_depth_value_label.setText("-")
-                    self._apply_geotiff_viz_params_from_params(params)
+                    self._apply_reference_params_to_fields(params)
                 else:
                     # Calculate parameters from imported lines
                     if pyproj is not None:
-                        geod = pyproj.Geod(ellps="WGS84")
-
-                        # Calculate central lat/lon from all points
-                        all_points = []
-                        for line in self.survey_lines_data:
-                            all_points.extend(line)
-                        if self.cross_line_data:
-                            all_points.extend(self.cross_line_data)
-
-                        if all_points:
-                            all_lats = [p[0] for p in all_points]
-                            all_lons = [p[1] for p in all_points]
-                            central_lat = (min(all_lats) + max(all_lats)) / 2.0
-                            central_lon = (min(all_lons) + max(all_lons)) / 2.0
-
-                            self.central_lat_entry.clear()
-                            self.central_lat_entry.setText(f"{central_lat:.6f}")
-                            if hasattr(self, 'pick_center_btn'):
-                                self.pick_center_btn.setStyleSheet("")
-
-                            self.central_lon_entry.clear()
-                            self.central_lon_entry.setText(f"{central_lon:.6f}")
-
-                        # Calculate heading from first line
-                        if len(self.survey_lines_data) > 0:
-                            first_line = self.survey_lines_data[0]
-                            try:
-                                lat1, lon1 = first_line[0]
-                                lat2, lon2 = first_line[1]
-                                fwd_az, back_az, dist = geod.inv(lon1, lat1, lon2, lat2)
-                                heading = fwd_az % 360
-
-                                self.heading_entry.clear()
-                                self.heading_entry.setText(f"{heading:.1f}")
-
-                                line_length = dist
-                                self.line_length_entry.clear()
-                                self.line_length_entry.setText(f"{line_length:.1f}")
-                            except Exception:
-                                logger.debug("Error ignored", exc_info=True)
-
-                        # Count number of lines
-                        if self.survey_lines_data:
-                            self.num_lines_entry.clear()
-                            self.num_lines_entry.setText(str(len(self.survey_lines_data)))
-
-                        # Calculate distance between lines (approximate)
-                        if len(self.survey_lines_data) > 1:
-                            try:
-                                line1_mid = ((self.survey_lines_data[0][0][0] + self.survey_lines_data[0][1][0]) / 2,
-                                           (self.survey_lines_data[0][0][1] + self.survey_lines_data[0][1][1]) / 2)
-                                line2_mid = ((self.survey_lines_data[1][0][0] + self.survey_lines_data[1][1][0]) / 2,
-                                           (self.survey_lines_data[1][0][1] + self.survey_lines_data[1][1][1]) / 2)
-                                _, _, dist = geod.inv(line1_mid[1], line1_mid[0], line2_mid[1], line2_mid[0])
-                                self.dist_between_lines_entry.clear()
-                                self.dist_between_lines_entry.setText(f"{dist:.1f}")
-                            except Exception:
-                                logger.debug("Error ignored", exc_info=True)
+                        self._estimate_reference_fields_from_lines(pyproj.Geod(ellps="WGS84"))
 
                     # No params sidecar: clear prior Central Pt Depth until sampled from a grid.
                     self._depth_at_picked_point = None

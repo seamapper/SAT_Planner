@@ -631,20 +631,10 @@ class GeoTIFFMixin:
             if params.get("geotiff_nan_value") is not None and hasattr(self, "_set_geotiff_nan_cutoff"):
                 self._set_geotiff_nan_cutoff(params.get("geotiff_nan_value"), update_entry=True)
             self._apply_geotiff_viz_params_from_params(params)
-            if "show_contours_var" in params:
-                self.show_contours_var = bool(params.get("show_contours_var"))
-                if hasattr(self, "show_contours_checkbox"):
-                    self.show_contours_checkbox.blockSignals(True)
-                    self.show_contours_checkbox.setChecked(self.show_contours_var)
-                    self.show_contours_checkbox.blockSignals(False)
-            if params.get("contour_interval_m") is not None:
-                try:
-                    self._set_deferred_field_by_attr(
-                        "contour_interval_entry",
-                        f"{float(params.get('contour_interval_m')):g}",
-                    )
-                except Exception:
-                    logger.debug("Error ignored", exc_info=True)
+            self._apply_contour_params_from_params(
+                params,
+                lambda text: self._set_deferred_field_by_attr("contour_interval_entry", text),
+            )
 
             try:
                 if "backscatter_slope_filter_enabled_var" in params:

@@ -1136,21 +1136,11 @@ class PerformanceMixin:
                 self._perf_set_deferred_field("performance_export_name_entry", params.get("export_name"))
                 if params.get("geotiff_nan_value") is not None and hasattr(self, "_set_geotiff_nan_cutoff"):
                     self._set_geotiff_nan_cutoff(params.get("geotiff_nan_value"), update_entry=True)
-                if "show_contours_var" in params:
-                    self.show_contours_var = bool(params.get("show_contours_var"))
-                    if hasattr(self, "show_contours_checkbox"):
-                        self.show_contours_checkbox.blockSignals(True)
-                        self.show_contours_checkbox.setChecked(self.show_contours_var)
-                        self.show_contours_checkbox.blockSignals(False)
-                if params.get("contour_interval_m") is not None and hasattr(self, "contour_interval_entry"):
-                    try:
-                        interval_text = f"{float(params.get('contour_interval_m')):g}"
-                        if hasattr(self, "_deferred_set_line_edit"):
-                            self._deferred_set_line_edit(self.contour_interval_entry, interval_text)
-                        else:
-                            self.contour_interval_entry.setText(interval_text)
-                    except Exception:
-                        logger.debug("Error ignored", exc_info=True)
+                set_interval_text = None
+                if hasattr(self, "contour_interval_entry") and hasattr(self, "_deferred_set_line_edit"):
+                    def set_interval_text(text):
+                        self._deferred_set_line_edit(self.contour_interval_entry, text)
+                self._apply_contour_params_from_params(params, set_interval_text)
                 self._apply_geotiff_viz_params_from_params(params)
                 gtp = params.get("geotiff_path")
                 if gtp and hasattr(self, "_resolve_import_sidecar_path"):
