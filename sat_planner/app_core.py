@@ -597,7 +597,6 @@ class SurveyPlanApp(BasemapMixin, GeoTIFFMixin, PlottingMixin, ReferenceMixin, S
         self.last_used_dir = os.path.expanduser("~")  # Default to user's home directory
         self.last_geotiff_dir = os.path.expanduser("~")  # Default to user's home directory
         self.last_backscatter_dir = os.path.expanduser("~")
-        self.last_survey_params_dir = os.path.expanduser("~")  # Default to user's home directory
         self.last_export_dir = os.path.expanduser("~")  # Default to user's home directory
         # Separate import directories for each survey type
         self.last_cal_import_dir = os.path.expanduser("~")
@@ -618,7 +617,6 @@ class SurveyPlanApp(BasemapMixin, GeoTIFFMixin, PlottingMixin, ReferenceMixin, S
         self._load_last_backscatter_dir()
         self._load_last_backscatter_import_dir()
         self._load_last_backscatter_export_dir()
-        self._load_last_survey_params_dir()
         self._load_last_export_dir()
         self._load_last_cal_import_dir()
         self._load_last_ref_import_dir()

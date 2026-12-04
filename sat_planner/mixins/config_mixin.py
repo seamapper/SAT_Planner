@@ -7,7 +7,7 @@ _load_last_geotiff_dir, _save_last_geotiff_dir,
 _load_last_backscatter_dir, _save_last_backscatter_dir,
 _load_last_backscatter_import_dir, _save_last_backscatter_import_dir,
 _load_last_backscatter_export_dir, _save_last_backscatter_export_dir,
-_load_last_survey_params_dir, _save_last_survey_params_dir, _load_last_export_dir, _save_last_export_dir,
+_load_last_export_dir, _save_last_export_dir,
 _load_last_ref_import_dir, _save_last_ref_import_dir, _load_last_line_import_dir, _save_last_line_import_dir,
 _load_last_perf_import_dir, _save_last_perf_import_dir, _load_last_adcp_import_dir, _save_last_adcp_import_dir,
 _load_last_shapefile_dir, _save_last_shapefile_dir,
@@ -168,12 +168,6 @@ class ConfigMixin:
 
     def _save_last_backscatter_export_dir(self):
         self._save_dir_setting("last_backscatter_export_dir")
-
-    def _load_last_survey_params_dir(self):
-        self._load_dir_setting("last_survey_params_dir")
-
-    def _save_last_survey_params_dir(self):
-        self._save_dir_setting("last_survey_params_dir")
 
     def _load_last_export_dir(self):
         self._load_dir_setting("last_export_dir")
