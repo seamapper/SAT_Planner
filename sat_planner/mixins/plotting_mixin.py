@@ -20,9 +20,11 @@ from sat_planner.constants import (
     DEPTH_MODE_NONE_LABEL,
     GEOSPATIAL_LIBS_AVAILABLE,
     KONGSBERG_DEPTH_MODES,
+    MAX_GRID_LONG_SIDE_PX,
     PLANNING_PLACEHOLDER_TEXT,
     REALISTIC_ELEVATION_MAX_M,
     REALISTIC_ELEVATION_MIN_M,
+    WORKING_GRID_LONG_SIDE_PX,
     CRSError,
     kongsberg_depth_mode_indices,
     pyproj,
@@ -1206,7 +1208,7 @@ class PlottingMixin:
         # a pixel. Resample every layer onto one canvas instead of dropping a mismatch.
         src_h = max(rgba.shape[0] for rgba, _extent in layers)
         src_w = max(rgba.shape[1] for rgba, _extent in layers)
-        dst_h, dst_w = self._display_raster_shape(src_h, src_w)
+        dst_h, dst_w = self._display_raster_shape(src_h, src_w, self._map_picture_limit())
         base = None
         for rgba, extent in layers:
             placed = self._resample_rgba_onto(rgba, extent, target, (dst_h, dst_w))
@@ -1217,7 +1219,9 @@ class PlottingMixin:
             return "", None
         picture = Image.fromarray((np.clip(base, 0.0, 1.0) * 255).astype(np.uint8), mode="RGBA")
         buffer = io.BytesIO()
-        picture.save(buffer, format="PNG")
+        # Light compression: the picture stays on this computer, and saving is
+        # several times faster than the default level.
+        picture.save(buffer, format="PNG", compress_level=1)
         west, east = sorted((target[0], target[1]))
         south, north = sorted((target[2], target[3]))
         if not self._is_geographic_box(west, south, east, north):
@@ -1225,8 +1229,25 @@ class PlottingMixin:
         url = "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode("ascii")
         return url, (west, south, east, north)
 
+    def _map_picture_limit(self):
+        """Longest side of the map picture: the map's size in screen pixels."""
+        budget = getattr(self, "_grid_long_side_budget", None)
+        if budget is None:
+            return WORKING_GRID_LONG_SIDE_PX
+        return budget()
+
+    def _contour_picture_px(self):
+        """Longest side of the contour picture: the map's screen pixels, or 900 for low res."""
+        if not getattr(self, "high_res_screenshot_var", True):
+            return 900
+        screen = getattr(self, "_map_screen_long_px", None)
+        screen_px = screen() if screen is not None else None
+        if not screen_px:
+            return 2700
+        return int(min(MAX_GRID_LONG_SIDE_PX, max(900, round(screen_px))))
+
     @staticmethod
-    def _display_raster_shape(height, width, limit=900):
+    def _display_raster_shape(height, width, limit=WORKING_GRID_LONG_SIDE_PX):
         """Fit a grid picture to the map without exceeding ``limit`` pixels on a side."""
         height = max(1, int(height))
         width = max(1, int(width))
@@ -1249,6 +1270,12 @@ class PlottingMixin:
         if min(s_right - s_left, s_top - s_bottom, d_right - d_left, d_top - d_bottom) <= 0:
             return None
         src_h, src_w = rgba.shape[:2]
+        if (src_h, src_w) == (dst_h, dst_w) and np.allclose(
+            (s_left, s_right, s_bottom, s_top), (d_left, d_right, d_bottom, d_top),
+            rtol=0.0, atol=1e-9 * max(abs(d_right - d_left), abs(d_top - d_bottom)),
+        ):
+            # Already the canvas size and place: nothing to resample.
+            return np.clip(rgba, 0.0, 1.0).astype(np.float32, copy=False)
         x0 = (s_left - d_left) / (d_right - d_left) * dst_w
         x1 = (s_right - d_left) / (d_right - d_left) * dst_w
         y0 = (d_top - s_top) / (d_top - d_bottom) * dst_h
@@ -1289,9 +1316,9 @@ class PlottingMixin:
         if arr.size == 0:
             return None
         if arr.ndim == 3 and arr.shape[-1] in (3, 4):
-            rgba = np.array(arr, dtype=float)
+            rgba = np.array(arr, dtype=np.float32)
             if rgba.shape[-1] == 3:
-                rgba = np.dstack([rgba, np.ones(rgba.shape[:2], dtype=float)])
+                rgba = np.dstack([rgba, np.ones(rgba.shape[:2], dtype=np.float32)])
             if np.nanmax(rgba) > 1.5:
                 rgba = rgba / 255.0
             if np.ma.is_masked(arr):
@@ -1299,25 +1326,29 @@ class PlottingMixin:
                 rgba[mask[..., 0], 3] = 0.0
         else:
             sample = np.array(np.ma.filled(arr.astype(float), np.nan), dtype=float)
-            rgba = np.asarray(image.cmap(image.norm(sample)), dtype=float)
+            rgba = np.asarray(image.cmap(image.norm(sample)), dtype=np.float32)
             missing = ~np.isfinite(sample)
             if np.ma.is_masked(arr):
                 missing = missing | np.ma.getmaskarray(arr)
             rgba[missing, 3] = 0.0
         alpha = image.get_alpha()
         if isinstance(alpha, (int, float)):
-            rgba[..., 3] *= float(alpha)
-        return np.clip(rgba, 0.0, 1.0)
+            rgba[..., 3] *= np.float32(alpha)
+        return np.clip(rgba, 0.0, 1.0, out=rgba)
 
     @staticmethod
     def _composite_rgba(base, src):
+        """Lay src over base (both RGBA, 0-1), in 32-bit floats for speed."""
+        src = np.asarray(src, dtype=np.float32)
+        base = np.asarray(base, dtype=np.float32)
         src_a = src[..., 3:4]
-        dst_a = base[..., 3:4]
-        out_a = src_a + dst_a * (1.0 - src_a)
-        out_rgb = src[..., :3] * src_a + base[..., :3] * dst_a * (1.0 - src_a)
-        safe = np.where(out_a > 1e-6, out_a, 1.0)
-        out = np.dstack([out_rgb / safe, out_a[..., 0]])
-        return np.clip(out, 0.0, 1.0)
+        under = base[..., 3:4] * (np.float32(1.0) - src_a)
+        out_a = src_a + under
+        out_rgb = src[..., :3] * src_a + base[..., :3] * under
+        safe = np.where(out_a > 1e-6, out_a, np.float32(1.0))
+        out_rgb /= safe
+        out = np.concatenate([out_rgb, out_a], axis=-1)
+        return np.clip(out, 0.0, 1.0, out=out)
 
     def _terrain_artists_present(self):
         """True when the axes hold a raster the map should show under the plan lines."""
@@ -1395,11 +1426,8 @@ class PlottingMixin:
             )
             if bbox.width < 0.05 or bbox.height < 0.05:
                 return "", None
-            if getattr(self, "high_res_screenshot_var", True):
-                target_px, dpi_cap = 2700, 250
-            else:
-                target_px, dpi_cap = 900, 100
-            dpi = max(48, min(dpi_cap, int(target_px / max(bbox.width, bbox.height))))
+            target_px = self._contour_picture_px()
+            dpi = max(48, min(600, int(target_px / max(bbox.width, bbox.height))))
             buffer = io.BytesIO()
             fig.savefig(
                 buffer,
@@ -1409,6 +1437,7 @@ class PlottingMixin:
                 pad_inches=0,
                 transparent=True,
                 facecolor="none",
+                pil_kwargs={"compress_level": 1},
             )
             payload = buffer.getvalue()
         except Exception:

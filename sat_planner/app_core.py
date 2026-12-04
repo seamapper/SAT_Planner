@@ -1614,7 +1614,7 @@ class SurveyPlanApp(BasemapMixin, GeoTIFFMixin, PlottingMixin, ReferenceMixin, S
         self.high_res_screenshot_checkbox = QCheckBox("High Res Display")
         self.high_res_screenshot_checkbox.setChecked(self.high_res_screenshot_var)
         self.high_res_screenshot_checkbox.setToolTip(
-            "Draw the on-screen depth picture at about 2700 pixels while contours are shown."
+            "While contours are shown, draw the depth picture at the map's full screen resolution. Off: about 900 pixels, faster."
         )
         self.high_res_screenshot_checkbox.stateChanged.connect(self._on_high_res_screenshot_changed)
         self.show_slope_overlay_checkbox = QCheckBox("Slopes")

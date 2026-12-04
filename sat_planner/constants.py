@@ -19,8 +19,13 @@ REALISTIC_ELEVATION_MIN_M = -12000.0
 REALISTIC_ELEVATION_MAX_M = 9000.0
 
 # Longest side of the elevation grid used for the on-screen shaded relief.
-# The map picture is about 900 pixels, so 1800 keeps the lighting smooth.
+# The grid and the map picture follow the map's size in screen pixels; this
+# is the smallest they go, and MAX_GRID_LONG_SIDE_PX the largest.
 WORKING_GRID_LONG_SIDE_PX = 1800
+MAX_GRID_LONG_SIDE_PX = 4096
+# The loaded grid covers the view plus a margin, so it needs this many more
+# cells than the screen has pixels to keep one cell per pixel in the view.
+GRID_VIEW_MARGIN_FACTOR = 1.3
 
 # Register third-party colormaps with matplotlib (via colormaps package).
 _OPTIONAL_COLORMAP_NAMES = ("ice", "arctic", "sapphire", "torch")

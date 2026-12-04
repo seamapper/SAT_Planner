@@ -34,6 +34,8 @@ from sat_planner.constants import (
     KONGSBERG_DEPTH_MODE_DISPLAY_LABELS,
     REALISTIC_ELEVATION_MAX_M,
     REALISTIC_ELEVATION_MIN_M,
+    GRID_VIEW_MARGIN_FACTOR,
+    MAX_GRID_LONG_SIDE_PX,
     WORKING_GRID_LONG_SIDE_PX,
     LineString,
     RasterioIOError,
@@ -75,8 +77,39 @@ def working_grid_shape(native_rows, native_cols, long_side_px=WORKING_GRID_LONG_
     return out_rows, out_cols, factor
 
 
+def screen_grid_budget(screen_long_px):
+    """Longest grid side for a map whose longest side is screen_long_px device pixels."""
+    try:
+        wanted = float(screen_long_px) * GRID_VIEW_MARGIN_FACTOR
+    except (TypeError, ValueError):
+        return WORKING_GRID_LONG_SIDE_PX
+    if not np.isfinite(wanted):
+        return WORKING_GRID_LONG_SIDE_PX
+    return int(min(MAX_GRID_LONG_SIDE_PX, max(WORKING_GRID_LONG_SIDE_PX, round(wanted))))
+
+
 class GeoTIFFMixin:
     """Mixin providing GeoTIFF load/remove, display mode, dynamic resolution, and contours."""
+
+    def _map_screen_long_px(self):
+        """Longest side of the map in device pixels (window size times screen scaling)."""
+        view = getattr(self, "map_view", None)
+        if view is None:
+            return None
+        try:
+            width = int(view.width())
+            height = int(view.height())
+            ratio = float(view.devicePixelRatioF())
+        except Exception:
+            logger.debug("Error ignored", exc_info=True)
+            return None
+        if width < 50 or height < 50:
+            return None
+        return max(width, height) * max(1.0, ratio)
+
+    def _grid_long_side_budget(self):
+        """Longest side of the elevation grid and map picture for the current map size."""
+        return screen_grid_budget(self._map_screen_long_px() or 0)
 
     def _dynamic_resolution_reference_extent(self):
         """Return the full GeoTIFF extent to use for zoom/resolution calculations."""
@@ -134,7 +167,7 @@ class GeoTIFFMixin:
         loaded_step_y = (top - bottom) / max(1, loaded_rows)
         native_step_x = full_w / max(1, int(dataset.width))
         native_step_y = full_h / max(1, int(dataset.height))
-        budget = float(WORKING_GRID_LONG_SIDE_PX)
+        budget = float(self._grid_long_side_budget())
         # Coarser than native only while the window still has more cells than the screen.
         desired_step_x = max(native_step_x, view_w / budget)
         desired_step_y = max(native_step_y, view_h / budget)
@@ -1485,7 +1518,9 @@ class GeoTIFFMixin:
             native_rows = max(1, row_max - row_min)
             native_cols = max(1, col_max - col_min)
             if self.dynamic_resolution_enabled:
-                out_height, out_width, downsample_factor = working_grid_shape(native_rows, native_cols)
+                out_height, out_width, downsample_factor = working_grid_shape(
+                    native_rows, native_cols, self._grid_long_side_budget()
+                )
             else:
                 out_height, out_width, downsample_factor = native_rows, native_cols, 1
 
@@ -1873,7 +1908,9 @@ class GeoTIFFMixin:
     def _read_wgs84_geotiff_array(self, file_path):
         """Return (array, [left, right, bottom, top]) in WGS84 for a GeoTIFF."""
         with rasterio.open(file_path) as src:
-            target_h, target_w, _downsample = working_grid_shape(src.height, src.width)
+            target_h, target_w, _downsample = working_grid_shape(
+                src.height, src.width, self._grid_long_side_budget()
+            )
             data = src.read(1, out_shape=(target_h, target_w), resampling=Resampling.bilinear)
             data = data.astype(float)
             nodata = getattr(src, "nodata", None)
@@ -2071,7 +2108,9 @@ class GeoTIFFMixin:
             # for that smaller window, up to the same pixel budget.
             src_height = self.geotiff_dataset_original.height
             src_width = self.geotiff_dataset_original.width
-            target_height, target_width, downsample_factor = working_grid_shape(src_height, src_width)
+            target_height, target_width, downsample_factor = working_grid_shape(
+                src_height, src_width, self._grid_long_side_budget()
+            )
             if downsample_factor > 1:
                 progress_label.setText(
                     f"Large file detected. Resampling to {target_width}×{target_height} for display..."
