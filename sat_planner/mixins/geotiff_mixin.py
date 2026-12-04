@@ -5169,6 +5169,12 @@ class GeoTIFFMixin:
         data = getattr(self, "geotiff_data_array", None)
         if plot is None or data is None or not np.isfinite(elevation_range):
             return False
+        if hasattr(self, "_use_true_scale_hillshade") and self._use_true_scale_hillshade(
+            getattr(self, "geotiff_extent", None)
+        ):
+            # True-scale shading does not depend on the depth range on screen.
+            self._bathy_hillshade_range = None
+            return False
         previous = getattr(self, "_bathy_hillshade_range", None)
         if previous is not None and abs(previous - elevation_range) <= max(1e-3, abs(elevation_range) * 1e-4):
             return False

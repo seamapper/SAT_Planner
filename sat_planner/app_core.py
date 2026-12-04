@@ -41,6 +41,15 @@ from .constants import (
     KONGSBERG_DEPTH_MODE_DISPLAY_LABELS,
 )
 from . import __version__, CONFIG_FILENAME, GEOSPATIAL_LIBS_AVAILABLE
+from .shading import (
+    ALTITUDE_RANGE,
+    DEFAULT_HILLSHADE_METHOD,
+    HILLSHADE_METHODS,
+    LIGHT_ALTITUDE,
+    LIGHT_AZIMUTH,
+    TRUE_VERT_EXAG,
+    VERT_EXAG_RANGE,
+)
 from .utils_ui import (
     show_message as _show_message_fn,
     ask_yes_no as _ask_yes_no_fn,
@@ -169,6 +178,12 @@ class SurveyPlanApp(BasemapMixin, GeoTIFFMixin, PlottingMixin, ReferenceMixin, S
         self.contour_plot = None  # Store contour plot object for removal/update
         # On-screen contour picture size. On until the user turns it off; the choice is saved.
         self.high_res_screenshot_var = True
+        # Hillshade method chosen in Map Options. Saved.
+        self.hillshade_method = DEFAULT_HILLSHADE_METHOD
+        # True-scale hillshade light. Saved.
+        self.hillshade_vert_exag = TRUE_VERT_EXAG
+        self.hillshade_azimuth = LIGHT_AZIMUTH
+        self.hillshade_altitude = LIGHT_ALTITUDE
 
         # Slope overlay display variables
         self.show_slope_overlay_var = False  # Default to off
@@ -635,6 +650,8 @@ class SurveyPlanApp(BasemapMixin, GeoTIFFMixin, PlottingMixin, ReferenceMixin, S
         self._load_show_line_labels()
         self._load_show_overview_activity_time()
         self._load_high_res_display()
+        self._load_hillshade_method()
+        self._load_hillshade_light()
         if hasattr(self, "_update_shaded_relief_cmap_button"):
             self._update_shaded_relief_cmap_button()
         self._load_slope_overlay_bands()
@@ -1104,6 +1121,10 @@ class SurveyPlanApp(BasemapMixin, GeoTIFFMixin, PlottingMixin, ReferenceMixin, S
                 self.show_map_colorbar_checkbox,
                 self.show_bathymetry_checkbox,
                 self.show_topography_checkbox,
+                self.hillshade_method_combo,
+                self.hillshade_vert_exag_spin,
+                self.hillshade_azimuth_spin,
+                self.hillshade_altitude_spin,
                 self.show_map_legend_checkbox,
                 self.show_point_labels_checkbox,
                 self.show_line_labels_checkbox,
@@ -1518,6 +1539,49 @@ class SurveyPlanApp(BasemapMixin, GeoTIFFMixin, PlottingMixin, ReferenceMixin, S
         self.show_topography_checkbox = QCheckBox("Topography")
         self.show_topography_checkbox.setChecked(self.show_topography_var)
         self.show_topography_checkbox.stateChanged.connect(self._on_show_topography_checkbox_changed)
+        self.hillshade_method_combo = QComboBox()
+        for method_key, method_label in HILLSHADE_METHODS:
+            self.hillshade_method_combo.addItem(method_label, method_key)
+        method_index = self.hillshade_method_combo.findData(self.hillshade_method)
+        self.hillshade_method_combo.setCurrentIndex(max(method_index, 0))
+        self.hillshade_method_combo.setToolTip(
+            "Weighted: four lights spread around the azimuth, the middle two strongest.\n"
+            "Multidirectional (USGS/GDAL): lights at azimuth -90, -45, 0 and +45 degrees, "
+            "each weighted by how well it lines up with the slope (as gdaldem -multidirectional).\n"
+            "Classic: the original average of four opposite lights, using the Vertical Exaggeration table."
+        )
+        self.hillshade_method_combo.currentIndexChanged.connect(self._on_hillshade_method_changed)
+        self.hillshade_vert_exag_spin = QDoubleSpinBox()
+        self.hillshade_vert_exag_spin.setRange(*VERT_EXAG_RANGE)
+        self.hillshade_vert_exag_spin.setDecimals(1)
+        self.hillshade_vert_exag_spin.setSingleStep(0.5)
+        self.hillshade_vert_exag_spin.setValue(self.hillshade_vert_exag)
+        self.hillshade_vert_exag_spin.setToolTip(
+            "Vertical exaggeration of the hillshade. 1 is true relief; it looks the same at every zoom."
+        )
+        self.hillshade_azimuth_spin = QDoubleSpinBox()
+        self.hillshade_azimuth_spin.setRange(0.0, 360.0)
+        self.hillshade_azimuth_spin.setDecimals(0)
+        self.hillshade_azimuth_spin.setSingleStep(15.0)
+        self.hillshade_azimuth_spin.setWrapping(True)
+        self.hillshade_azimuth_spin.setSuffix("\u00b0")
+        self.hillshade_azimuth_spin.setValue(self.hillshade_azimuth)
+        self.hillshade_azimuth_spin.setToolTip(
+            "Direction the light comes from, clockwise from north (315 = north-west)."
+        )
+        self.hillshade_altitude_spin = QDoubleSpinBox()
+        self.hillshade_altitude_spin.setRange(*ALTITUDE_RANGE)
+        self.hillshade_altitude_spin.setDecimals(0)
+        self.hillshade_altitude_spin.setSingleStep(5.0)
+        self.hillshade_altitude_spin.setSuffix("\u00b0")
+        self.hillshade_altitude_spin.setValue(self.hillshade_altitude)
+        self.hillshade_altitude_spin.setToolTip(
+            "Height of the light above the horizon. Lower makes the relief stronger."
+        )
+        for spin in (self.hillshade_vert_exag_spin, self.hillshade_azimuth_spin, self.hillshade_altitude_spin):
+            spin.setKeyboardTracking(False)
+            spin.valueChanged.connect(self._on_hillshade_light_changed)
+        self._sync_hillshade_light_controls()
         self.show_map_legend_checkbox = QCheckBox("Legend")
         self.show_map_legend_checkbox.setChecked(self.show_map_legend_var)
         self.show_map_legend_checkbox.stateChanged.connect(self._on_map_legend_checkbox_changed)

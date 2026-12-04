@@ -6,6 +6,7 @@ import math
 import os
 import textwrap
 import traceback
+import weakref
 import numpy as np
 import matplotlib.image as mpimg
 from matplotlib.cm import ScalarMappable
@@ -25,6 +26,16 @@ from sat_planner.constants import (
     CRSError,
     kongsberg_depth_mode_indices,
     pyproj,
+)
+from sat_planner.shading import (
+    ALTITUDE_RANGE,
+    DEFAULT_HILLSHADE_METHOD,
+    HILLSHADE_METHODS,
+    LIGHT_ALTITUDE,
+    LIGHT_AZIMUTH,
+    TRUE_VERT_EXAG,
+    VERT_EXAG_RANGE,
+    true_scale_hillshade,
 )
 from sat_planner.utils_geo import decimal_degrees_to_ddm
 from sat_planner.utils_ui import get_about_program_info
@@ -531,6 +542,63 @@ class PlottingMixin:
         if getattr(self, "topography_data_array", None) is None:
             return
         self._plot_survey_plan(preserve_view_limits=True)
+
+    def _hillshade_method(self):
+        """The hillshade method chosen in Map Options, or the default."""
+        method = getattr(self, "hillshade_method", DEFAULT_HILLSHADE_METHOD)
+        if method not in {key for key, _label in HILLSHADE_METHODS}:
+            return DEFAULT_HILLSHADE_METHOD
+        return method
+
+    def _on_hillshade_method_changed(self, _index=None):
+        """Switch hillshade method and redraw."""
+        combo = getattr(self, "hillshade_method_combo", None)
+        if combo is not None and combo.currentData():
+            self.hillshade_method = combo.currentData()
+        if hasattr(self, "_save_hillshade_method"):
+            self._save_hillshade_method()
+        self._bathy_hillshade_range = None
+        self._sync_hillshade_light_controls()
+        self._redraw_hillshade()
+
+    def _redraw_hillshade(self):
+        """Redraw the map with the current hillshade settings, keeping the view."""
+        if (
+            getattr(self, "geotiff_data_array", None) is None
+            and getattr(self, "topography_data_array", None) is None
+        ):
+            return
+        self._plot_survey_plan(preserve_view_limits=True)
+
+    def _sync_hillshade_light_controls(self):
+        """The V.E., azimuth and elevation boxes do not apply to Classic."""
+        enabled = self._hillshade_method() != "classic"
+        for name in ("hillshade_vert_exag_spin", "hillshade_azimuth_spin", "hillshade_altitude_spin"):
+            widget = getattr(self, name, None)
+            if widget is not None:
+                widget.setEnabled(enabled)
+
+    def _on_hillshade_light_changed(self, _value=None):
+        """Read the V.E., azimuth and elevation boxes, save them and redraw shortly."""
+        for attr, spin in (
+            ("hillshade_vert_exag", "hillshade_vert_exag_spin"),
+            ("hillshade_azimuth", "hillshade_azimuth_spin"),
+            ("hillshade_altitude", "hillshade_altitude_spin"),
+        ):
+            widget = getattr(self, spin, None)
+            if widget is not None:
+                setattr(self, attr, float(widget.value()))
+        if hasattr(self, "_save_hillshade_light"):
+            self._save_hillshade_light()
+        timer = getattr(self, "_hillshade_light_timer", None)
+        if timer is None:
+            from PyQt6.QtCore import QTimer
+
+            timer = QTimer()
+            timer.setSingleShot(True)
+            timer.timeout.connect(self._redraw_hillshade)
+            self._hillshade_light_timer = timer
+        timer.start(300)
 
     def _on_map_legend_checkbox_changed(self, _state=None):
         """Show or hide the on-screen legend. Exports always keep one."""
@@ -1776,36 +1844,99 @@ class PlottingMixin:
             if not has_any_colorbar and hasattr(self, '_axes_pos_with_colorbar'):
                 delattr(self, '_axes_pos_with_colorbar')
 
-    def _multidirectional_hillshade(self, data, vert_exag, altitude=45, cache_source=None):
-        """Average hillshades from the four directions used by Shaded Relief.
+    def _use_true_scale_hillshade(self, extent=None):
+        """True unless Map Options has Classic chosen, or there is no extent."""
+        if self._hillshade_method() == "classic":
+            return False
+        return extent is not None
+
+    def _true_scale_hillshade_settings(self):
+        """Vertical exaggeration, light azimuth and light elevation, kept in range."""
+        def number(attr, default):
+            try:
+                value = float(getattr(self, attr, default))
+            except (TypeError, ValueError):
+                return default
+            return value if np.isfinite(value) else default
+
+        vert_exag = min(max(number("hillshade_vert_exag", TRUE_VERT_EXAG), VERT_EXAG_RANGE[0]), VERT_EXAG_RANGE[1])
+        azimuth = number("hillshade_azimuth", LIGHT_AZIMUTH) % 360.0
+        altitude = min(max(number("hillshade_altitude", LIGHT_ALTITUDE), ALTITUDE_RANGE[0]), ALTITUDE_RANGE[1])
+        return vert_exag, azimuth, altitude
+
+    def _hillshade_vert_exag_text(self, vert_exag, label):
+        """Info text for the vertical exaggeration the hillshade actually uses."""
+        if self._use_true_scale_hillshade(getattr(self, "geotiff_extent", None)):
+            ve, azimuth, altitude = self._true_scale_hillshade_settings()
+            label = dict(HILLSHADE_METHODS).get(self._hillshade_method(), "Hillshade")
+            return (
+                f"Hillshade {label}: V.E. {ve:g}, "
+                f"light from {azimuth:g}\u00b0 at {altitude:g}\u00b0"
+            )
+        return f"{label}: {vert_exag:.3f}"
+
+    def _multidirectional_hillshade(self, data, vert_exag, altitude=45, cache_source=None, extent=None):
+        """Shade the elevation grid for Shaded Relief and the other hillshade modes.
+
+        With an extent (west, east, south, north) the slope is worked out in
+        metres and lit with the Map Options method, exaggeration, azimuth and
+        elevation, so vert_exag and altitude are not used. With Classic
+        chosen, or no extent, it is the original average of four matplotlib
+        hillshades.
 
         cache_source is the elevation grid this lighting belongs to. The same
-        grid and vertical exaggeration reuse the previous result.
+        grid and settings reuse the previous result.
         """
         source = data if cache_source is None else cache_source
+        true_scale = self._use_true_scale_hillshade(extent)
         try:
             ve_key = round(float(vert_exag), 5)
             altitude_key = float(altitude)
         except (TypeError, ValueError):
             ve_key = vert_exag
             altitude_key = altitude
-        key = (id(source), ve_key, altitude_key, tuple(getattr(data, "shape", ())))
+        if true_scale:
+            settings = self._true_scale_hillshade_settings()
+            method = self._hillshade_method()
+            method_key = (method, tuple(round(float(v), 9) for v in extent), settings)
+            ve_key = None
+        else:
+            method_key = ("classic", altitude_key)
+        key = (id(source), ve_key, method_key, tuple(getattr(data, "shape", ())))
         cache = getattr(self, "_hillshade_cache", None)
         if cache is None:
             cache = {}
             self._hillshade_cache = cache
         cached = cache.get(key)
-        if cached is not None:
-            return cached
-        hillshades = []
-        for azimuth in (45, 135, 225, 315):
-            light = LightSource(azdeg=azimuth, altdeg=altitude)
-            hillshades.append(light.hillshade(data, vert_exag=vert_exag))
-        result = np.mean(hillshades, axis=0)
-        cache[key] = result
+        # A freed grid's id can be reused by a new grid, so check it is the same one.
+        if cached is not None and cached[0]() is source:
+            return cached[1]
+        if true_scale:
+            ve, azimuth, light_altitude = settings
+            result = true_scale_hillshade(
+                data, extent, vert_exag=ve, azimuth=azimuth, altitude=light_altitude, method=method
+            )
+        else:
+            hillshades = []
+            for azimuth in (45, 135, 225, 315):
+                light = LightSource(azdeg=azimuth, altdeg=altitude)
+                hillshades.append(light.hillshade(data, vert_exag=vert_exag))
+            result = np.mean(hillshades, axis=0)
+        try:
+            source_ref = weakref.ref(source)
+        except TypeError:
+            return result
+        cache.pop(key, None)
+        cache[key] = (source_ref, result)
         while len(cache) > 4:
             cache.pop(next(iter(cache)))
         return result
+
+    def _hillshade_imshow_kwargs(self, extent):
+        """Keep true-scale shading on a fixed 0-1 gray scale, not stretched per view."""
+        if self._use_true_scale_hillshade(extent):
+            return {"vmin": 0.0, "vmax": 1.0}
+        return {}
 
     def _draw_topography_underlay(self):
         """Draw the land GeoTIFF under every other map layer."""
@@ -1820,7 +1951,7 @@ class PlottingMixin:
         finite = np.isfinite(data)
         filled = np.nan_to_num(data, nan=float(np.nanmin(data)))
         vert_exag = self._calculate_adaptive_vert_exag(data, inverted=True)
-        hillshade = self._multidirectional_hillshade(filled, vert_exag, cache_source=data)
+        hillshade = self._multidirectional_hillshade(filled, vert_exag, cache_source=data, extent=extent)
         masked_hillshade = np.ma.masked_where(~finite, hillshade)
         self.topography_hillshade_plot = self.ax.imshow(
             masked_hillshade,
@@ -1828,6 +1959,7 @@ class PlottingMixin:
             cmap="gray",
             origin="upper",
             zorder=-5,
+            **self._hillshade_imshow_kwargs(extent),
         )
         masked_elev = np.ma.array(data, mask=~finite)
         vmin, vmax = self._visible_elevation_limits(data, extent)
@@ -2371,23 +2503,26 @@ class PlottingMixin:
                         self.geotiff_data_array, inverted=use_inverted_vert_exag)
                     # Log vertical exaggeration to activity log (once per plot cycle)
                     vert_exag_label = "Hillshade vertical exaggeration (dyn)" if use_inverted_vert_exag else "Hillshade vertical exaggeration"
+                    vert_exag_text = self._hillshade_vert_exag_text(vert_exag, vert_exag_label)
                     if hasattr(self, 'param_notebook'):
                         current_tab = self.param_notebook.currentIndex()
                         if current_tab == 0 and hasattr(self, 'set_cal_info_text'):
-                            self.set_cal_info_text(f"{vert_exag_label}: {vert_exag:.3f}")
+                            self.set_cal_info_text(vert_exag_text)
                         elif current_tab == 1 and hasattr(self, 'set_ref_info_text'):
-                            self.set_ref_info_text(f"{vert_exag_label}: {vert_exag:.3f}")
+                            self.set_ref_info_text(vert_exag_text)
                         elif current_tab == 2 and hasattr(self, 'set_line_info_text'):
-                            self.set_line_info_text(f"{vert_exag_label}: {vert_exag:.3f}")
+                            self.set_line_info_text(vert_exag_text)
                     self._vert_exag_logged_this_cycle = True
                     hillshade_array = self._multidirectional_hillshade(
-                        data_for_hillshade, vert_exag, cache_source=self.geotiff_data_array
+                        data_for_hillshade, vert_exag, cache_source=self.geotiff_data_array,
+                        extent=self.geotiff_extent,
                     )
                     # Mask NaN values to make them transparent
                     masked_hillshade = np.ma.masked_where(np.isnan(self.geotiff_data_array), hillshade_array)
                     self.geotiff_hillshade_plot = self.ax.imshow(masked_hillshade, extent=tuple(self.geotiff_extent),
                                                                 cmap='gray', origin='upper',
-                                                                zorder=-2)  # Plot beneath everything
+                                                                zorder=-2,  # Plot beneath everything
+                                                                **self._hillshade_imshow_kwargs(self.geotiff_extent))
 
                     # Restored: Conditional plotting for elevation or slope overlay.
                     # Depth modes reuse this hillshade and replace the elevation colors.

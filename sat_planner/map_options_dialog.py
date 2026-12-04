@@ -41,6 +41,10 @@ class MapOptionsDialog(QDialog):
         show_map_colorbar_checkbox,
         show_bathymetry_checkbox,
         show_topography_checkbox,
+        hillshade_method_combo,
+        hillshade_vert_exag_spin,
+        hillshade_azimuth_spin,
+        hillshade_altitude_spin,
         show_map_legend_checkbox,
         show_point_labels_checkbox,
         show_line_labels_checkbox,
@@ -121,6 +125,22 @@ class MapOptionsDialog(QDialog):
         display_row.addWidget(dyn_vert_exag_btn, 1)
         display_row.addWidget(dynamic_resolution_btn, 1)
         geotiff_layout.addLayout(display_row)
+
+        method_row = QHBoxLayout()
+        method_row.addWidget(QLabel("Hillshade:"))
+        hillshade_method_combo.setSizePolicy(half_width)
+        method_row.addWidget(hillshade_method_combo, 1)
+        geotiff_layout.addLayout(method_row)
+
+        hillshade_row = QHBoxLayout()
+        hillshade_row.addWidget(QLabel("V.E."))
+        hillshade_row.addWidget(hillshade_vert_exag_spin)
+        hillshade_row.addWidget(QLabel("Azimuth"))
+        hillshade_row.addWidget(hillshade_azimuth_spin)
+        hillshade_row.addWidget(QLabel("Elevation"))
+        hillshade_row.addWidget(hillshade_altitude_spin)
+        hillshade_row.addStretch()
+        geotiff_layout.addLayout(hillshade_row)
 
         contours_row = QHBoxLayout()
         contours_row.addWidget(show_contours_checkbox)

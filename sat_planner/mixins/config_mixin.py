@@ -25,6 +25,7 @@ _load_show_point_labels, _save_show_point_labels,
 _load_show_line_labels, _save_show_line_labels,
 _load_show_overview_activity_time, _save_show_overview_activity_time,
 _load_high_res_display, _save_high_res_display,
+_load_hillshade_method, _save_hillshade_method, _load_hillshade_light, _save_hillshade_light,
 _shaded_relief_cmap_label, _load_slope_overlay_bands, _save_slope_overlay_bands,
 _load_depth_overlay_bands, _save_depth_overlay_bands,
 _add_geotiff_viz_params_to_params, _apply_geotiff_viz_params_from_params.
@@ -562,6 +563,67 @@ class ConfigMixin:
 
     def _save_high_res_display(self):
         self._save_bool_setting("high_res_display", "high_res_screenshot_var", True)
+
+    def _load_hillshade_method(self):
+        """Hillshade method for Map Options. Missing or unknown means the default."""
+        from sat_planner.shading import DEFAULT_HILLSHADE_METHOD, HILLSHADE_METHODS
+
+        method = DEFAULT_HILLSHADE_METHOD
+        try:
+            config = self._read_config() or {}
+            saved = config.get("hillshade_method")
+            if saved in {key for key, _label in HILLSHADE_METHODS}:
+                method = saved
+            elif config.get("classic_hillshade"):
+                method = "classic"
+        except Exception:
+            logger.debug("Error ignored", exc_info=True)
+        self.hillshade_method = method
+        combo = getattr(self, "hillshade_method_combo", None)
+        if combo is not None:
+            index = combo.findData(method)
+            if index >= 0:
+                combo.blockSignals(True)
+                combo.setCurrentIndex(index)
+                combo.blockSignals(False)
+        if hasattr(self, "_sync_hillshade_light_controls"):
+            self._sync_hillshade_light_controls()
+
+    def _save_hillshade_method(self):
+        self._save_config_value("hillshade_method", getattr(self, "hillshade_method", "weighted"))
+
+    _HILLSHADE_LIGHT_SETTINGS = (
+        ("hillshade_vert_exag", "hillshade_vert_exag_spin"),
+        ("hillshade_azimuth", "hillshade_azimuth_spin"),
+        ("hillshade_altitude", "hillshade_altitude_spin"),
+    )
+
+    def _load_hillshade_light(self):
+        """True-scale hillshade V.E., azimuth and elevation; missing values keep the defaults."""
+        try:
+            config = self._read_config() or {}
+        except Exception:
+            logger.debug("Error ignored", exc_info=True)
+            config = {}
+        for key, spin_attr in self._HILLSHADE_LIGHT_SETTINGS:
+            try:
+                value = float(config[key])
+            except (KeyError, TypeError, ValueError):
+                value = None
+            if value is not None and value == value:
+                setattr(self, key, value)
+            spin = getattr(self, spin_attr, None)
+            if spin is not None and hasattr(self, key):
+                spin.blockSignals(True)
+                spin.setValue(float(getattr(self, key)))
+                spin.blockSignals(False)
+        if hasattr(self, "_sync_hillshade_light_controls"):
+            self._sync_hillshade_light_controls()
+
+    def _save_hillshade_light(self):
+        for key, _spin_attr in self._HILLSHADE_LIGHT_SETTINGS:
+            if hasattr(self, key):
+                self._save_config_value(key, float(getattr(self, key)))
 
     def _save_shaded_relief_cmap(self):
         try:
