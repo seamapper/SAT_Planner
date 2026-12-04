@@ -2065,6 +2065,7 @@ class GeoTIFFMixin:
             # For very large files, just proceed with normal loading but show progress
             # The timeout will be handled by the progress window and user can cancel
             self.geotiff_dataset_original = rasterio.open(file_path)
+            self._profile_grid_cache = None
 
             # Fit the first view to the screen. Zooming in loads the real cells
             # for that smaller window, up to the same pixel budget.

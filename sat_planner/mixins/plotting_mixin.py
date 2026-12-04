@@ -3691,6 +3691,7 @@ class PlottingMixin:
             if self.geotiff_dataset_original:
                 self.geotiff_dataset_original.close()
                 self.geotiff_dataset_original = None
+            self._profile_grid_cache = None
             if hasattr(self, 'current_geotiff_path'):
                 self.current_geotiff_path = None
             self.current_geotiff_bathy_source_tag = None

@@ -482,11 +482,76 @@ class ProfilesMixin:
         self.profile_fig.tight_layout(pad=1.0)
         self.profile_canvas.draw_idle()
 
+    def _profile_grid(self, extent):
+        """Full-resolution grid (lat/lon, NaN-filtered) and its extent, for sampling profiles.
+
+        Reading and reprojecting the whole GeoTIFF is slow, so the result is kept
+        until the dataset, its extent or the NaN cutoff changes.
+        """
+        cutoff = getattr(self, "geotiff_nan_value", None)
+        key = (tuple(extent), cutoff)
+        cache = getattr(self, "_profile_grid_cache", None)
+        if cache is not None and cache[0] is self.geotiff_dataset_original and cache[1] == key:
+            return cache[2], cache[3]
+        from rasterio.warp import reproject, Resampling, calculate_default_transform
+        from rasterio.transform import array_bounds
+
+        if self.geotiff_dataset_original.crs != "EPSG:4326":
+            transformer = pyproj.Transformer.from_crs("EPSG:4326", self.geotiff_dataset_original.crs, always_xy=True)
+            left, bottom = transformer.transform(extent[0], extent[2])
+            right, top = transformer.transform(extent[1], extent[3])
+        else:
+            left, right, bottom, top = extent
+
+        data = self.geotiff_dataset_original.read(1).astype(float)
+
+        if self.geotiff_dataset_original.crs != "EPSG:4326":
+            src_crs = self.geotiff_dataset_original.crs
+            dst_crs = "EPSG:4326"
+            src_bounds = self.geotiff_dataset_original.bounds
+            # bounds may be BoundingBox (named tuple) or plain tuple (left, bottom, right, top)
+            try:
+                src_left, src_bottom, src_right, src_top = src_bounds.left, src_bounds.bottom, src_bounds.right, src_bounds.top
+            except AttributeError:
+                src_left, src_bottom, src_right, src_top = src_bounds[0], src_bounds[1], src_bounds[2], src_bounds[3]
+            src_width = self.geotiff_dataset_original.width
+            src_height = self.geotiff_dataset_original.height
+            dst_transform, dst_width, dst_height = calculate_default_transform(
+                src_crs, dst_crs, src_width, src_height,
+                left=src_left, bottom=src_bottom,
+                right=src_right, top=src_top
+            )
+            reprojected_data = np.zeros((dst_height, dst_width), dtype=np.float32)
+            reproject(
+                source=data,
+                destination=reprojected_data,
+                src_transform=self.geotiff_dataset_original.transform,
+                src_crs=src_crs,
+                dst_transform=dst_transform,
+                dst_crs=dst_crs,
+                resampling=Resampling.bilinear
+            )
+            data = reprojected_data
+            # array_bounds returns (left, bottom, right, top)
+            dst_left, dst_bottom, dst_right, dst_top = array_bounds(dst_height, dst_width, dst_transform)
+            extent = [dst_left, dst_right, dst_bottom, dst_top]
+
+        if hasattr(self, "_apply_geotiff_nan_filter"):
+            self._apply_geotiff_nan_filter(data)
+        else:
+            cutoff = float(getattr(self, "geotiff_nan_value", -99999.0))
+            data[np.isclose(data, cutoff, rtol=0.0, atol=1e-9)] = np.nan
+            data[data >= 0] = np.nan
+
+        self._profile_grid_cache = (self.geotiff_dataset_original, key, data, extent)
+        return data, extent
+
     def _get_profile_data_from_geotiff(self, lats, lons):
         """Get elevation and slope data from GeoTIFF for profile calculations.
         Always uses the original full dataset to ensure consistent results regardless of zoom level.
         Returns (elevations, slopes, extent) or (None, None, None) if data unavailable."""
         if self.geotiff_dataset_original is None:
+            self._profile_grid_cache = None
             return None, None, None
 
         if hasattr(self, 'geotiff_original_extent') and self.geotiff_original_extent is not None:
@@ -497,55 +562,7 @@ class ProfilesMixin:
             return None, None, None
 
         try:
-            from rasterio.warp import reproject, Resampling, calculate_default_transform
-            from rasterio.transform import array_bounds
-
-            if self.geotiff_dataset_original.crs != "EPSG:4326":
-                transformer = pyproj.Transformer.from_crs("EPSG:4326", self.geotiff_dataset_original.crs, always_xy=True)
-                left, bottom = transformer.transform(extent[0], extent[2])
-                right, top = transformer.transform(extent[1], extent[3])
-            else:
-                left, right, bottom, top = extent
-
-            data = self.geotiff_dataset_original.read(1).astype(float)
-
-            if self.geotiff_dataset_original.crs != "EPSG:4326":
-                src_crs = self.geotiff_dataset_original.crs
-                dst_crs = "EPSG:4326"
-                src_bounds = self.geotiff_dataset_original.bounds
-                # bounds may be BoundingBox (named tuple) or plain tuple (left, bottom, right, top)
-                try:
-                    src_left, src_bottom, src_right, src_top = src_bounds.left, src_bounds.bottom, src_bounds.right, src_bounds.top
-                except AttributeError:
-                    src_left, src_bottom, src_right, src_top = src_bounds[0], src_bounds[1], src_bounds[2], src_bounds[3]
-                src_width = self.geotiff_dataset_original.width
-                src_height = self.geotiff_dataset_original.height
-                dst_transform, dst_width, dst_height = calculate_default_transform(
-                    src_crs, dst_crs, src_width, src_height,
-                    left=src_left, bottom=src_bottom,
-                    right=src_right, top=src_top
-                )
-                reprojected_data = np.zeros((dst_height, dst_width), dtype=np.float32)
-                reproject(
-                    source=data,
-                    destination=reprojected_data,
-                    src_transform=self.geotiff_dataset_original.transform,
-                    src_crs=src_crs,
-                    dst_transform=dst_transform,
-                    dst_crs=dst_crs,
-                    resampling=Resampling.bilinear
-                )
-                data = reprojected_data
-                # array_bounds returns (left, bottom, right, top)
-                dst_left, dst_bottom, dst_right, dst_top = array_bounds(dst_height, dst_width, dst_transform)
-                extent = [dst_left, dst_right, dst_bottom, dst_top]
-
-            if hasattr(self, "_apply_geotiff_nan_filter"):
-                self._apply_geotiff_nan_filter(data)
-            else:
-                cutoff = float(getattr(self, "geotiff_nan_value", -99999.0))
-                data[np.isclose(data, cutoff, rtol=0.0, atol=1e-9)] = np.nan
-                data[data >= 0] = np.nan
+            data, extent = self._profile_grid(extent)
 
             left, right, bottom, top = extent
             nrows, ncols = data.shape
