@@ -8,6 +8,7 @@ import json
 import traceback
 import datetime
 import re
+import time
 import xml.etree.ElementTree as ET
 import numpy as np
 from PyQt6.QtWidgets import (
@@ -1429,6 +1430,130 @@ class GeoTIFFMixin:
         elif hasattr(self, 'set_ref_info_text'):
             self.set_ref_info_text("GeoTIFF loading cancelled.")
 
+    def _window_read_shape(self, native_rows, native_cols):
+        """Rows, columns and downsample factor for reading a window."""
+        if self.dynamic_resolution_enabled:
+            return working_grid_shape(native_rows, native_cols, self._grid_long_side_budget())
+        return max(1, native_rows), max(1, native_cols), 1
+
+    def _read_wgs84_window(self, dataset, expanded_xlim, expanded_ylim):
+        """Read the window of a lat/lon grid that covers the view."""
+        plot_left, plot_right = expanded_xlim
+        plot_bottom, plot_top = expanded_ylim
+
+        # Calculate pixel indices for the visible region
+        transform_obj = dataset.transform
+        row_min, col_min = rowcol(transform_obj, plot_left, plot_top)
+        row_max, col_max = rowcol(transform_obj, plot_right, plot_bottom)
+
+        # Ensure bounds are within dataset and handle edge cases
+        row_min = max(0, int(row_min))
+        row_max = min(dataset.height, int(row_max))
+        col_min = max(0, int(col_min))
+        col_max = min(dataset.width, int(col_max))
+
+        # Ensure we have a valid region (at least 1 pixel)
+        if row_max <= row_min:
+            row_max = min(row_min + 1, dataset.height)
+        if col_max <= col_min:
+            col_max = min(col_min + 1, dataset.width)
+
+        # Add additional padding around the visible region to ensure full coverage
+        padding = max(100, min(200, (row_max - row_min) // 2))
+        row_min = max(0, row_min - padding)
+        row_max = min(dataset.height, row_max + padding)
+        col_min = max(0, col_min - padding)
+        col_max = min(dataset.width, col_max + padding)
+
+        # Final validation - ensure we have a reasonable region size
+        if (row_max - row_min) < 10 or (col_max - col_min) < 10:
+            print(f"Warning: Region too small ({row_max-row_min}x{col_max-col_min}), using full dataset")
+            row_min, row_max = 0, dataset.height
+            col_min, col_max = 0, dataset.width
+
+        # Fit the visible window to the screen. A window already that small
+        # stays at native resolution.
+        out_height, out_width, downsample_factor = self._window_read_shape(
+            row_max - row_min, col_max - col_min
+        )
+
+        # Read the visible region, resampling instead of keeping every nth cell.
+        window = Window.from_slices((row_min, row_max), (col_min, col_max))
+        data = self._read_elevation_array(dataset, out_height, out_width, window=window)
+        left, bottom, right, top = window_bounds(window, dataset.transform)
+        return data, [left, right, bottom, top], downsample_factor
+
+    def _read_projected_window_as_wgs84(self, dataset, expanded_xlim, expanded_ylim, full_extent):
+        """Read a projected grid under the view and reproject it to lat/lon.
+
+        The lat/lon box is the view with its margin, cut to the grid's lat/lon
+        bounds. The cells read are those whose area covers that box, found by
+        tracing its edges into the grid's projection, not just its corners.
+        The cells are reduced to the screen budget first and then reprojected,
+        so the cost stays close to that of a plain read.
+
+        Returns (data, [west, east, south, north], downsample_factor), or None
+        when the view misses the grid.
+        """
+        full_w, full_e, full_s, full_n = (float(v) for v in full_extent)
+        west = max(float(min(expanded_xlim)), full_w)
+        east = min(float(max(expanded_xlim)), full_e)
+        south = max(float(min(expanded_ylim)), full_s)
+        north = min(float(max(expanded_ylim)), full_n)
+        if east <= west or north <= south:
+            return None
+
+        # Cells whose area covers the lat/lon box, plus two for bilinear.
+        x0, y0, x1, y1 = rasterio.warp.transform_bounds(
+            "EPSG:4326", dataset.crs, west, south, east, north, densify_pts=21
+        )
+        inv = ~dataset.transform
+        cols, rows = zip(*(inv * (x, y) for x in (x0, x1) for y in (y0, y1)))
+        pad = 2
+        row_min = max(0, int(np.floor(min(rows))) - pad)
+        row_max = min(int(dataset.height), int(np.ceil(max(rows))) + pad)
+        col_min = max(0, int(np.floor(min(cols))) - pad)
+        col_max = min(int(dataset.width), int(np.ceil(max(cols))) + pad)
+        if row_max <= row_min or col_max <= col_min:
+            return None
+
+        native_rows = row_max - row_min
+        native_cols = col_max - col_min
+        out_height, out_width, downsample_factor = self._window_read_shape(native_rows, native_cols)
+        window = Window.from_slices((row_min, row_max), (col_min, col_max))
+        data = np.asarray(
+            self._read_elevation_array(dataset, out_height, out_width, window=window),
+            dtype=float,
+        )
+        self._apply_geotiff_nan_filter(data)
+        src_left, src_bottom, src_right, src_top = window_bounds(window, dataset.transform)
+
+        # Lat/lon cells about as fine as the cells read: the window's lat/lon
+        # span over the cells read gives degrees per cell.
+        win_w, win_s, win_e, win_n = self._transform_bounds_to_wgs84(
+            src_left, src_bottom, src_right, src_top, dataset.crs
+        )
+        step_x = max((win_e - win_w) / data.shape[1], 1e-12)
+        step_y = max((win_n - win_s) / data.shape[0], 1e-12)
+        dst_cols = max(2, int(np.ceil((east - west) / step_x)))
+        dst_rows = max(2, int(np.ceil((north - south) / step_y)))
+
+        destination = np.full((dst_rows, dst_cols), np.nan, dtype=float)
+        reproject(
+            source=data,
+            destination=destination,
+            src_transform=transform.from_bounds(
+                src_left, src_bottom, src_right, src_top, data.shape[1], data.shape[0]
+            ),
+            src_crs=dataset.crs,
+            src_nodata=np.nan,
+            dst_transform=transform.from_bounds(west, south, east, north, dst_cols, dst_rows),
+            dst_crs="EPSG:4326",
+            dst_nodata=np.nan,
+            resampling=Resampling.bilinear,
+        )
+        return destination, [west, east, south, north], downsample_factor
+
     def _load_geotiff_at_resolution(self, zoom_level=None):
         """Load GeoTIFF data at the specified resolution based on zoom level."""
         if not GEOSPATIAL_LIBS_AVAILABLE or self.geotiff_dataset_original is None:
@@ -1473,83 +1598,28 @@ class GeoTIFFMixin:
             expanded_xlim = (xlim[0] - buffer_x, xlim[1] + buffer_x)
             expanded_ylim = (ylim[0] - buffer_y, ylim[1] + buffer_y)
 
-            # Convert expanded plot limits to dataset coordinates
-            if self.geotiff_dataset_original.crs != "EPSG:4326":
-                transformer = pyproj.Transformer.from_crs("EPSG:4326", self.geotiff_dataset_original.crs, always_xy=True)
-                plot_left, plot_bottom = transformer.transform(expanded_xlim[0], expanded_ylim[0])
-                plot_right, plot_top = transformer.transform(expanded_xlim[1], expanded_ylim[1])
-            else:
-                plot_left, plot_bottom = expanded_xlim[0], expanded_ylim[0]
-                plot_right, plot_top = expanded_xlim[1], expanded_ylim[1]
-
-            # Calculate pixel indices for the visible region
-            transform_obj = self.geotiff_dataset_original.transform
-            row_min, col_min = rowcol(transform_obj, plot_left, plot_top)
-            row_max, col_max = rowcol(transform_obj, plot_right, plot_bottom)
-
-            # Ensure bounds are within dataset and handle edge cases
-            row_min = max(0, int(row_min))
-            row_max = min(self.geotiff_dataset_original.height, int(row_max))
-            col_min = max(0, int(col_min))
-            col_max = min(self.geotiff_dataset_original.width, int(col_max))
-
-            # Ensure we have a valid region (at least 1 pixel)
-            if row_max <= row_min:
-                row_max = min(row_min + 1, self.geotiff_dataset_original.height)
-            if col_max <= col_min:
-                col_max = min(col_min + 1, self.geotiff_dataset_original.width)
-
-            # Add additional padding around the visible region to ensure full coverage
-            # Use larger padding to ensure full coverage of the view
-            padding = max(100, min(200, (row_max - row_min) // 2))  # Increased adaptive padding
-            row_min = max(0, row_min - padding)
-            row_max = min(self.geotiff_dataset_original.height, row_max + padding)
-            col_min = max(0, col_min - padding)
-            col_max = min(self.geotiff_dataset_original.width, col_max + padding)
-
-            # Final validation - ensure we have a reasonable region size
-            if (row_max - row_min) < 10 or (col_max - col_min) < 10:
-                print(f"Warning: Region too small ({row_max-row_min}x{col_max-col_min}), using full dataset")
-                row_min, row_max = 0, self.geotiff_dataset_original.height
-                col_min, col_max = 0, self.geotiff_dataset_original.width
-
-            # Fit the visible window to the screen. A window already that small
-            # stays at native resolution.
-            native_rows = max(1, row_max - row_min)
-            native_cols = max(1, col_max - col_min)
-            if self.dynamic_resolution_enabled:
-                out_height, out_width, downsample_factor = working_grid_shape(
-                    native_rows, native_cols, self._grid_long_side_budget()
+            dataset = self.geotiff_dataset_original
+            started = time.perf_counter()
+            if dataset.crs is not None and dataset.crs != "EPSG:4326":
+                # Projected grid (UTM, Web Mercator...): read the cells under
+                # the view, then reproject them onto a lat/lon grid. Stretching
+                # the projected window onto a lat/lon box puts features in the
+                # wrong place, most of all away from a UTM zone's centre.
+                loaded = self._read_projected_window_as_wgs84(
+                    dataset, expanded_xlim, expanded_ylim, full_extent
                 )
+                if loaded is None:
+                    return False
+                data, region_extent, downsample_factor = loaded
             else:
-                out_height, out_width, downsample_factor = native_rows, native_cols, 1
-
-            # Read the visible region, resampling instead of keeping every nth cell.
-            window = Window.from_slices((row_min, row_max), (col_min, col_max))
-            data = self._read_elevation_array(
-                self.geotiff_dataset_original,
-                out_height,
-                out_width,
-                window=window,
+                data, region_extent, downsample_factor = self._read_wgs84_window(
+                    dataset, expanded_xlim, expanded_ylim
+                )
+            logger.debug(
+                "GeoTIFF window loaded: %dx%d in %.0f ms%s",
+                data.shape[1], data.shape[0], (time.perf_counter() - started) * 1000.0,
+                " (reprojected)" if dataset.crs is not None and dataset.crs != "EPSG:4326" else "",
             )
-
-            # Calculate the extent of the loaded region
-            # Get the bounds of the window in the original CRS
-            bounds = window_bounds(window, self.geotiff_dataset_original.transform)
-            left, bottom, right, top = bounds
-
-            if self.geotiff_dataset_original.crs != "EPSG:4326":
-                left, bottom, right, top = self._transform_bounds_to_wgs84(
-                    left,
-                    bottom,
-                    right,
-                    top,
-                    self.geotiff_dataset_original.crs,
-                )
-                region_extent = [left, right, bottom, top]
-            else:
-                # Already in WGS84
-                region_extent = [left, right, bottom, top]
 
             # Filter Z-values (user-configurable sentinel and grid-fill values)
             data = np.asarray(data, dtype=float)
