@@ -1480,14 +1480,23 @@ class AdcpMixin:
         track_elevations = []
         track_slopes = []
         label_used = set()
-        for seg_start, seg_end, color, label in segments:
-            lat1, lon1 = seg_start
-            lat2, lon2 = seg_end
-            lats = np.linspace(lat1, lat2, 25)
-            lons = np.linspace(lon1, lon2, 25)
-            elevations, slopes, _ = self._get_profile_data_from_geotiff(lats, lons)
-            if elevations is None:
-                continue
+        # Sample every segment in one call: each call reads (and may reproject) the whole GeoTIFF.
+        points_per_seg = 25
+        seg_lats = [np.linspace(s[0][0], s[1][0], points_per_seg) for s in segments]
+        seg_lons = [np.linspace(s[0][1], s[1][1], points_per_seg) for s in segments]
+        all_elevations = all_slopes = None
+        if segments:
+            all_elevations, all_slopes, _ = self._get_profile_data_from_geotiff(
+                np.concatenate(seg_lats), np.concatenate(seg_lons)
+            )
+        for seg_index, (seg_start, seg_end, color, label) in enumerate(segments):
+            if all_elevations is None:
+                break
+            lats = seg_lats[seg_index]
+            lons = seg_lons[seg_index]
+            chunk = slice(seg_index * points_per_seg, (seg_index + 1) * points_per_seg)
+            elevations = all_elevations[chunk]
+            slopes = None if all_slopes is None else all_slopes[chunk]
             dists = [0.0]
             for i in range(1, len(lats)):
                 _, _, dist = geod.inv(lons[i - 1], lats[i - 1], lons[i], lats[i])
