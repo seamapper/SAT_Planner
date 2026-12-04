@@ -66,3 +66,15 @@ def test_tile_outside_the_map_is_a_blank_image(server):
     status, _cache, body = get(server, "/noaa/2/9/0.png")
     assert status == 200 and body.startswith(b"\x89PNG")
     assert server.replies == []
+
+
+def test_bathymetry_picture_is_served_without_caching(server):
+    number = map_view.publish_bathymetry_png(PNG + b"bathy")
+    assert get(server, f"/bathymetry/{number}.png") == (200, "no-store", PNG + b"bathy")
+
+
+def test_only_the_newest_bathymetry_pictures_are_kept(server):
+    numbers = [map_view.publish_bathymetry_png(PNG + bytes([i])) for i in range(map_view._BATHY_KEEP + 1)]
+    assert get(server, f"/bathymetry/{numbers[0]}.png")[0] == 404
+    assert get(server, f"/bathymetry/{numbers[-1]}.png")[2] == PNG + bytes([map_view._BATHY_KEEP])
+    assert get(server, "/bathymetry/999999.png")[0] == 404

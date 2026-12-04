@@ -16,6 +16,7 @@ import os
 import re
 import sys
 import threading
+import time
 from collections import OrderedDict
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.request import Request, urlopen
@@ -45,6 +46,14 @@ _NOAA_CACHE = OrderedDict()
 _NOAA_CACHE_LOCK = threading.Lock()
 _NOAA_CACHE_LIMIT = 128
 _MERCATOR_LIMIT = 20037508.342789244
+# Bathymetry pictures the map downloads from this server, newest last. A few
+# are kept so a download already under way, or a page reload, still finds its
+# picture.
+_BATHY_PATH = re.compile(r"^/bathymetry/(\d+)\.png$")
+_BATHY_IMAGES = OrderedDict()
+_BATHY_LOCK = threading.Lock()
+_BATHY_KEEP = 3
+_bathy_counter = 0
 # 1×1 transparent PNG, returned when a chart tile cannot be fetched.
 _TRANSPARENT_PNG = base64.b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVQI12NgAAIAAAUAAeImBZsAAAAASUVORK5CYII="
@@ -52,6 +61,24 @@ _TRANSPARENT_PNG = base64.b64decode(
 
 
 logger = logging.getLogger(__name__)
+
+
+def publish_bathymetry_png(png):
+    """Keep a bathymetry PNG for the map to download; returns its number."""
+    global _bathy_counter
+    with _BATHY_LOCK:
+        _bathy_counter += 1
+        number = _bathy_counter
+        _BATHY_IMAGES[number] = bytes(png)
+        while len(_BATHY_IMAGES) > _BATHY_KEEP:
+            _BATHY_IMAGES.popitem(last=False)
+    return number
+
+
+def bathymetry_png(number):
+    """The published PNG with this number, or None once it has been dropped."""
+    with _BATHY_LOCK:
+        return _BATHY_IMAGES.get(int(number))
 
 
 def _asset_dir():
@@ -135,6 +162,14 @@ def _handler_class(directory):
             if path == "/qwebchannel.js":
                 data = _qwebchannel_source()
                 self._send_bytes(data, "application/javascript", data != b"")
+                return
+            match = _BATHY_PATH.match(path)
+            if match:
+                data = bathymetry_png(match.group(1))
+                if data is None:
+                    self._send_bytes(b"Bathymetry picture no longer kept", "text/plain", False, no_store=True)
+                else:
+                    self._send_bytes(data, "image/png", True, no_store=True)
                 return
             match = _NOAA_TILE_PATH.match(path)
             if match:
@@ -269,6 +304,14 @@ class _MapBridge(QObject):
     def homeClicked(self):
         self._view.homeClicked.emit()
 
+    @pyqtSlot(float, float, float)
+    def bathymetryTiming(self, arrived_ms, loaded_ms, drawn_ms):
+        """How long the map took to receive, load and first draw a bathymetry picture."""
+        logger.debug(
+            "Map picture on the map: call arrived after %.0f ms, loaded after %.0f ms, drawn after %.0f ms",
+            arrived_ms, loaded_ms, drawn_ms,
+        )
+
 
 class MapLibreView(QWebEngineView):
     """MapLibre map with a Qt channel for pointer events and drawing commands."""
@@ -391,14 +434,22 @@ class MapLibreView(QWebEngineView):
         """Replace the bathymetry image. An empty url removes it."""
         self._pending_bathymetry = (data_url, west, south, east, north)
         self._run(
-            "if (window.setBathymetry) window.setBathymetry({url}, {west}, {south}, {east}, {north});".format(
+            "if (window.setBathymetry) window.setBathymetry({url}, {west}, {south}, {east}, {north}, {sent});".format(
                 url=json.dumps(data_url or ""),
                 west=json.dumps(west),
                 south=json.dumps(south),
                 east=json.dumps(east),
                 north=json.dumps(north),
+                sent=json.dumps(time.time() * 1000.0),
             )
         )
+
+    def show_bathymetry_png(self, png, west, south, east, north):
+        """Replace the bathymetry image with PNG bytes served from the local server."""
+        map_page_url()  # make sure the server is running
+        number = publish_bathymetry_png(png)
+        url = f"http://127.0.0.1:{_server.port}/bathymetry/{number}.png"
+        self.show_bathymetry(url, west, south, east, north)
 
     def set_cursor(self, css_cursor):
         """Set the map canvas cursor. An empty string restores the default."""

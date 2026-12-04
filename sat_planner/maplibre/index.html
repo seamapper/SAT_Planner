@@ -634,6 +634,23 @@
     var bathyCount = 0;
     var bathyNext = null;
 
+    // Tell Python how long a picture took: from Python sending the call
+    // (sentAt, ms since 1970) to the call arriving, the picture loading, and
+    // the next frame drawn with it.
+    function reportBathyTiming(timing) {
+      if (!timing || !isFinite(timing.sentAt)) {
+        return;
+      }
+      var loaded = Date.now() - timing.sentAt;
+      map.once("render", function () {
+        var drawn = Date.now() - timing.sentAt;
+        if (window.bridge && window.bridge.bathymetryTiming) {
+          window.bridge.bathymetryTiming(timing.arrived, loaded, drawn);
+        }
+      });
+      map.triggerRepaint();
+    }
+
     function bathyLoadDone(number) {
       if (number !== bathyBusy) {
         return;  // the layer was removed since this download started
@@ -643,13 +660,13 @@
       bathyNext = null;
       var source = map.getSource("bathy");
       if (next && source) {
-        loadBathyImage(source, next.url, next.coordinates);
+        loadBathyImage(source, next.url, next.coordinates, next.timing);
       }
     }
 
-    function loadBathyImage(source, url, coordinates) {
+    function loadBathyImage(source, url, coordinates, timing) {
       if (bathyBusy) {
-        bathyNext = { url: url, coordinates: coordinates };
+        bathyNext = { url: url, coordinates: coordinates, timing: timing };
         return;
       }
       var number = bathyBusy = ++bathyCount;
@@ -660,11 +677,14 @@
         // As updateImage does: build the texture again from the new picture.
         source.texture = null;
         map.triggerRepaint();
+        if (number === bathyBusy) {
+          reportBathyTiming(timing);
+        }
         bathyLoadDone(number);
       });
     }
 
-    function addBathySource(url, coordinates) {
+    function addBathySource(url, coordinates, timing) {
       // Adding the source starts its first download, so the queue waits for it too.
       var number = bathyBusy = ++bathyCount;
       function loaded(event) {
@@ -676,6 +696,9 @@
         }
         map.off("sourcedata", loaded);
         map.off("error", loaded);
+        if (number === bathyBusy) {
+          reportBathyTiming(timing);
+        }
         bathyLoadDone(number);
       }
       map.on("sourcedata", loaded);
@@ -683,7 +706,8 @@
       map.addSource("bathy", { type: "image", url: url, coordinates: coordinates });
     }
 
-    window.setBathymetry = function (url, west, south, east, north) {
+    window.setBathymetry = function (url, west, south, east, north, sentAt) {
+      var timing = isFinite(sentAt) ? { sentAt: sentAt, arrived: Date.now() - sentAt } : null;
       function apply() {
         if (!url) {
           bathyBusy = 0;
@@ -704,11 +728,11 @@
         var coordinates = bathymetryCoordinates(west, south, east, north);
         var source = map.getSource("bathy");
         if (source) {
-          loadBathyImage(source, url, coordinates);
+          loadBathyImage(source, url, coordinates, timing);
           hideStartup();
           return;
         }
-        addBathySource(url, coordinates);
+        addBathySource(url, coordinates, timing);
         var bathyLayer = { id: "bathy", type: "raster", source: "bathy" };
         var bathyBefore = layerBefore(["noaa", "plan-lines"]);
         if (bathyBefore) {

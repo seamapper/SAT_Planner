@@ -66,3 +66,49 @@ def test_contour_picture_matches_screen_or_low_res():
     assert Host(FakeView(1600, 1000, 1.5), high_res=False)._contour_picture_px() == 900
     assert Host(FakeView(4000, 2500, 2.0))._contour_picture_px() == MAX_GRID_LONG_SIDE_PX
     assert Host()._contour_picture_px() == 2700
+
+
+class RecordingView:
+    def __init__(self, serves_png=True):
+        self.calls = []
+        if serves_png:
+            self.show_bathymetry_png = lambda png, *bounds: self.calls.append(("png", png, bounds))
+
+    def show_bathymetry(self, url, *bounds):
+        self.calls.append(("url", url, bounds))
+
+
+class SyncHost(Host):
+    def __init__(self, view, png=b"\x89PNGpicture", bounds=(-70.0, 43.0, -69.0, 44.0)):
+        super().__init__()
+        self.map_view = view
+        self._png = (png, bounds if png else None)
+
+    def _axes_frame_grid(self):
+        return False
+
+    def _grid_raster_png(self):
+        return self._png
+
+    def _sync_map_colorbar_overlay(self):
+        pass
+
+
+def test_picture_bytes_go_to_the_local_server():
+    view = RecordingView()
+    SyncHost(view)._sync_maplibre_bathymetry()
+    assert view.calls == [("png", b"\x89PNGpicture", (-70.0, 43.0, -69.0, 44.0))]
+
+
+def test_view_without_server_gets_a_data_url():
+    view = RecordingView(serves_png=False)
+    SyncHost(view)._sync_maplibre_bathymetry()
+    kind, url, bounds = view.calls[0]
+    assert kind == "url" and url.startswith("data:image/png;base64,")
+    assert bounds == (-70.0, 43.0, -69.0, 44.0)
+
+
+def test_no_picture_clears_the_map():
+    view = RecordingView()
+    SyncHost(view, png=b"")._sync_maplibre_bathymetry()
+    assert view.calls == [("url", "", (None, None, None, None))]

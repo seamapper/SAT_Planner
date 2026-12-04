@@ -5,6 +5,7 @@ import logging
 import math
 import os
 import textwrap
+import time
 import traceback
 import weakref
 import numpy as np
@@ -501,23 +502,40 @@ class PlottingMixin:
         view = getattr(self, "map_view", None)
         if view is None or not hasattr(view, "show_bathymetry"):
             return
-        url, bounds = "", None
+        started = time.perf_counter()
+        png, bounds = b"", None
         # Contours are drawn on the axes, so a close view keeps that screenshot.
         # The grid itself is colored from the elevation array so it stays sharp
         # even when the axes are still showing the whole world.
         if self._axes_frame_grid() and getattr(self, "contour_plot", None) is not None:
-            url, bounds = self._terrain_png_data_url()
-        if not url:
-            url, bounds = self._grid_raster_data_url()
-        if not url and self._axes_frame_grid():
-            url, bounds = self._terrain_png_data_url()
-        if not url or not bounds:
+            png, bounds = self._terrain_png()
+        if not png:
+            png, bounds = self._grid_raster_png()
+        if not png and self._axes_frame_grid():
+            png, bounds = self._terrain_png()
+        if not png or not bounds:
             view.show_bathymetry("", None, None, None, None)
             self._sync_map_colorbar_overlay()
             return
         west, south, east, north = bounds
-        view.show_bathymetry(url, west, south, east, north)
+        logger.debug(
+            "Map picture built: %.2f MB in %.2f s (limit %s px)",
+            len(png) / 1e6, time.perf_counter() - started, self._map_picture_limit(),
+        )
+        if hasattr(view, "show_bathymetry_png"):
+            # Served from the map's local web server: no text encoding, and the
+            # map downloads and decodes it like a tile.
+            view.show_bathymetry_png(png, west, south, east, north)
+        else:
+            view.show_bathymetry(self._png_data_url(png), west, south, east, north)
         self._sync_map_colorbar_overlay()
+
+    @staticmethod
+    def _png_data_url(png):
+        """PNG bytes as a data: URL."""
+        import base64
+
+        return "data:image/png;base64," + base64.b64encode(png).decode("ascii")
 
     def _on_map_colorbar_checkbox_changed(self, _state=None):
         """Show or hide the on-screen colorbar. Exports are unchanged."""
@@ -1164,9 +1182,11 @@ class PlottingMixin:
             and -90.5 <= north <= 90.5
         )
 
-    def _grid_raster_data_url(self):
-        """Color the loaded elevation grid itself into one PNG at its own extent."""
-        import base64
+    def _grid_raster_png(self):
+        """Color the loaded elevation grid itself into one PNG at its own extent.
+
+        Returns (png bytes, (west, south, east, north)), or (b"", None).
+        """
         import io
 
         from PIL import Image
@@ -1196,7 +1216,7 @@ class PlottingMixin:
                 continue
             layers.append((rgba, (left, right, bottom, top)))
         if not layers:
-            return "", None
+            return b"", None
         target = layers[0][1]
         bathy = getattr(self, "geotiff_extent", None)
         if bathy is not None:
@@ -1216,7 +1236,7 @@ class PlottingMixin:
                 continue
             base = placed if base is None else self._composite_rgba(base, placed)
         if base is None or not np.any(base[..., 3] > 0):
-            return "", None
+            return b"", None
         picture = Image.fromarray((np.clip(base, 0.0, 1.0) * 255).astype(np.uint8), mode="RGBA")
         buffer = io.BytesIO()
         # Light compression: the picture stays on this computer, and saving is
@@ -1225,9 +1245,8 @@ class PlottingMixin:
         west, east = sorted((target[0], target[1]))
         south, north = sorted((target[2], target[3]))
         if not self._is_geographic_box(west, south, east, north):
-            return "", None
-        url = "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode("ascii")
-        return url, (west, south, east, north)
+            return b"", None
+        return buffer.getvalue(), (west, south, east, north)
 
     def _map_picture_limit(self):
         """Longest side of the map picture: the map's size in screen pixels."""
@@ -1379,9 +1398,11 @@ class PlottingMixin:
                 images.append(artist)
         return images
 
-    def _terrain_png_data_url(self):
-        """Rasterize the current axes window, leaving lines and labels out of the image."""
-        import base64
+    def _terrain_png(self):
+        """Rasterize the current axes window, leaving lines and labels out of the image.
+
+        Returns (png bytes, (west, south, east, north)), or (b"", None).
+        """
         import io
 
         from matplotlib.transforms import Bbox
@@ -1389,7 +1410,7 @@ class PlottingMixin:
         ax = getattr(self, "ax", None)
         fig = getattr(self, "figure", None)
         if ax is None or fig is None or not self._terrain_artists_present():
-            return "", None
+            return b"", None
         hidden = []
 
         def hide(artist):
@@ -1425,7 +1446,7 @@ class PlottingMixin:
                 position.y1 * height_in,
             )
             if bbox.width < 0.05 or bbox.height < 0.05:
-                return "", None
+                return b"", None
             target_px = self._contour_picture_px()
             dpi = max(48, min(600, int(target_px / max(bbox.width, bbox.height))))
             buffer = io.BytesIO()
@@ -1442,7 +1463,7 @@ class PlottingMixin:
             payload = buffer.getvalue()
         except Exception:
             traceback.print_exc()
-            return "", None
+            return b"", None
         finally:
             ax.set_facecolor(face)
             fig.patch.set_facecolor(fig_face)
@@ -1454,15 +1475,14 @@ class PlottingMixin:
                 except Exception:
                     logger.debug("Error ignored", exc_info=True)
         if not payload.startswith(b"\x89PNG"):
-            return "", None
+            return b"", None
         xlim = ax.get_xlim()
         ylim = ax.get_ylim()
         west, east = sorted((float(xlim[0]), float(xlim[1])))
         south, north = sorted((float(ylim[0]), float(ylim[1])))
         if not np.isfinite([west, south, east, north]).all() or east <= west or north <= south:
-            return "", None
-        url = "data:image/png;base64," + base64.b64encode(payload).decode("ascii")
-        return url, (west, south, east, north)
+            return b"", None
+        return payload, (west, south, east, north)
 
     def _travel_arrow_features(self):
         """Direction-of-travel arrows as a shaft and a map-aligned arrowhead."""
