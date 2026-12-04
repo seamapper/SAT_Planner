@@ -20,7 +20,7 @@ The SAT/QAT Planner is a desktop application designed for planning and visualizi
 
 - **Map**: local MapLibre map with an imagery basemap, NOAA ENC charts, EEZs, and shapefile overlays; a measurement tool and a camera to save or copy the map
 - **Bathymetry**: load a GeoTIFF, or use **Download Online Bathymetry** (GEBCO 2026, GMRT, NCEI multibeam mosaics, WGOM-LI-SNE). A topography GeoTIFF can be added as a land underlay. When an imported plan has no grid, GMRT download is offered for the survey area
-- **Display**: Shaded Relief, Shaded Slope, Hillshade, Slope, and Kongsberg EM712 / EM304 / EM124 depth modes, with contours, slope and depth range overlays, and adjustable vertical exaggeration
+- **Display**: Shaded Relief, Shaded Slope, Hillshade, Slope, and Kongsberg EM712 / EM304 / EM124 depth modes, with contours and slope and depth range overlays. The hillshade can be Weighted (true scale), Multidirectional (USGS/GDAL) or Classic, with adjustable vertical exaggeration, light azimuth and light elevation. The map picture is drawn at the map's screen resolution
 - **Profiles**: elevation and slope profiles along planned lines; moving the pointer along a profile marks that point on the map
 - **Survey info**: times, distances, transits, depth and slope extremes, and waypoints in DMM and DDD for each planned test; Overview builds a dated schedule of the whole operation
 - **Import**: DDD, DMS, DMM, LNW, CSV, GeoJSON, GPX, shapefile, and GeoPackage
@@ -132,7 +132,8 @@ The application is organized as a package plus a launcher:
 
 - **`SAT_Planner_PyQt.py`** – Entry point; creates the main window and runs the app (`python SAT_Planner_PyQt.py`).
 - **`sat_planner/`** – Core package:
-  - **`constants.py`** – Version, config path, geospatial library availability, Shaded Relief colormap options, default slope-overlay bands.
+  - **`constants.py`** – Version, config path, geospatial library availability, Shaded Relief colormap options, default slope-overlay bands, and the smallest and largest elevation grid size for the map.
+  - **`shading.py`** – True-scale hillshade from the real cell size in meters: the Weighted and Multidirectional (USGS/GDAL) methods.
   - **`config_store.py`** – Safe reading and writing of the settings file: writes replace the file in one step, and an unreadable file is set aside as `.corrupt-<date-time>`.
   - **`deferred_params.py`** – Parameter fields that apply their value on Enter or when focus leaves, shown in amber while a change is pending.
   - **`export_utils.py`** – Shared export writers: DDD/DMM/DMS CSV and TXT, SIS asciiplan, Hypack LNW, GPX, and KML; UTM zone from points; PNG helpers (`save_export_png`, `*_low.png` email copies).
@@ -206,13 +207,14 @@ If **shapely** or **fiona** is missing, or a geospatial library fails to load, t
 
 - Large GeoTIFF files may cause slow loading
 - Enable **Dyn Res** to improve performance
+- On large or scaled screens the map picture is drawn at full screen resolution; turning off **High Res Display** makes views with contours faster
 - Consider using smaller tiles or downsampled data
 - Close other applications to free up memory
 
 ## Recent changes
 
+- **v2026.55**: **Map Options** has a **Hillshade** method. **Weighted (true scale)** (the default) lights the ground from four directions around the chosen azimuth. **Multidirectional (USGS/GDAL)** is the USGS method used by `gdaldem -multidirectional`, with lights at 225, 270, 315 and 360 degrees weighted by how each slope faces. **Classic** is the earlier average of four opposite lights. The first two work out the slope from the real cell size in meters, so the shading looks the same at every zoom, slopes facing the light are bright and slopes facing away are dark; they use the new **V.E.**, **Azimuth** and **Elevation** boxes (defaults 3, 315° and 45°), while Classic keeps the **Vertical Exaggeration** table. The method and light settings are saved. The hillshade is drawn several times faster, and a hillshade is no longer reused for a different grid after zooming. The bathymetry grid and map picture now follow the map's size in screen pixels (1800 to 4096 pixels) instead of a 900-pixel picture, so the map stays sharp on large and scaled screens; with **High Res Display** on, the contour picture uses the same size. Elevation profiles redraw without reading the GeoTIFF again. The unused survey-parameter save and load code is removed.
 - **v2026.54**: DMM and DMS exports keep the minus sign for points between 0 and -1 degree (just west of Greenwich or just south of the equator); earlier files with such points need to be exported again. **NOAA ENC Charts** tiles that fail to load are retried after 3, 10 and 30 seconds instead of staying blank. Depth images and imagery or chart layer changes sent while map tiles are still loading are no longer dropped, so the hillshade stays on the map. The **ADCP Cal** circles and elevation profile appear much faster after the last start point is picked. Saving or copying the map picture no longer holds up the window. Errors the planner recovers from are written to `~/.sat_planner.log`. Automated tests run with `python -m pytest` from the repository root.
-- **v2026.53**: Settings in `~/.cal_ref_planner_config.json` are saved safely. A crash during a save can no longer leave a half-written file. A settings file that cannot be read is renamed to `.corrupt-<date-time>` and the planner starts with fresh settings, instead of silently never saving again. **NOAA ENC Charts** tiles that fail to download are no longer kept, so a brief network problem no longer leaves a chart tile blank; the tile is downloaded again the next time the map asks for it. The unused legacy **Download GMRT Grid** dialog (`sat_planner/gmrt_dialog/`) is removed; GMRT downloads use **Download Online Bathymetry**. New `environment.yml` lists the conda-forge packages needed to run and build the planner (`conda env create -f environment.yml`).
 
 Earlier versions are listed in the [Changelog](CHANGELOG.md).
 
