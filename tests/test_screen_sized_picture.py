@@ -83,6 +83,7 @@ class SyncHost(Host):
         super().__init__()
         self.map_view = view
         self._png = (png, bounds if png else None)
+        self._background_picture_builds = False
 
     def _axes_frame_grid(self):
         return False

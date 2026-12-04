@@ -1,15 +1,18 @@
 """
 Survey plan plotting: generate plan, plot survey lines/GeoTIFF/contours, clear plot, colorbars.
 """
+import copy
 import logging
 import math
 import os
 import textwrap
+import threading
 import time
 import traceback
 import weakref
 import numpy as np
 import matplotlib.image as mpimg
+from PyQt6.QtCore import QObject, pyqtSignal
 from matplotlib.cm import ScalarMappable
 from matplotlib.colors import LightSource, ListedColormap, Normalize, to_hex, to_rgb
 from matplotlib.offsetbox import AnnotationBbox, OffsetImage
@@ -45,6 +48,12 @@ from sat_planner.utils_ui import get_about_program_info
 
 
 logger = logging.getLogger(__name__)
+
+
+class _PictureRelay(QObject):
+    """Carries a finished map picture from the build thread to the main thread."""
+
+    done = pyqtSignal(object)
 
 
 class PlottingMixin:
@@ -498,10 +507,18 @@ class PlottingMixin:
         )
 
     def _sync_maplibre_bathymetry(self):
-        """Send hillshade, depth modes, contours, and slope bands as one image."""
+        """Send hillshade, depth modes, contours, and slope bands as one image.
+
+        The grid picture is built on a background thread when the app is
+        running, so the window keeps responding; a picture that is out of
+        date by the time it is ready is dropped.
+        """
         view = getattr(self, "map_view", None)
         if view is None or not hasattr(view, "show_bathymetry"):
             return
+        generation = getattr(self, "_picture_generation", 0) + 1
+        self._picture_generation = generation
+        self._picture_pending = None
         started = time.perf_counter()
         png, bounds = b"", None
         # Contours are drawn on the axes, so a close view keeps that screenshot.
@@ -509,10 +526,24 @@ class PlottingMixin:
         # even when the axes are still showing the whole world.
         if self._axes_frame_grid() and getattr(self, "contour_plot", None) is not None:
             png, bounds = self._terrain_png()
-        if not png:
+        if not png and self._picture_builds_in_background():
+            snapshot = self._grid_picture_snapshot()
+            if snapshot is not None:
+                self._start_background_picture(generation, snapshot, started)
+                return
+        elif not png:
             png, bounds = self._grid_raster_png()
         if not png and self._axes_frame_grid():
             png, bounds = self._terrain_png()
+        self._deliver_map_picture(generation, png, bounds, started)
+
+    def _deliver_map_picture(self, generation, png, bounds, started):
+        """Show a finished picture on the map, unless a newer one was asked for."""
+        if generation != getattr(self, "_picture_generation", generation):
+            return
+        view = getattr(self, "map_view", None)
+        if view is None or not hasattr(view, "show_bathymetry"):
+            return
         if not png or not bounds:
             view.show_bathymetry("", None, None, None, None)
             self._sync_map_colorbar_overlay()
@@ -529,6 +560,58 @@ class PlottingMixin:
         else:
             view.show_bathymetry(self._png_data_url(png), west, south, east, north)
         self._sync_map_colorbar_overlay()
+
+    def _picture_builds_in_background(self):
+        """True while the Qt app runs, unless _background_picture_builds says otherwise."""
+        flag = getattr(self, "_background_picture_builds", None)
+        if flag is not None:
+            return bool(flag)
+        from PyQt6.QtWidgets import QApplication
+
+        return QApplication.instance() is not None
+
+    def _start_background_picture(self, generation, snapshot, started):
+        """Build this picture next. Only the newest waiting picture is kept."""
+        self._picture_pending = (generation, snapshot, started)
+        if not getattr(self, "_picture_busy", False):
+            self._run_next_picture()
+
+    def _run_next_picture(self):
+        job = getattr(self, "_picture_pending", None)
+        self._picture_pending = None
+        if job is None:
+            self._picture_busy = False
+            return
+        self._picture_busy = True
+        relay = getattr(self, "_picture_relay", None)
+        if relay is None:
+            relay = _PictureRelay()
+            relay.done.connect(self._on_background_picture)
+            self._picture_relay = relay
+        generation, snapshot, started = job
+
+        def build():
+            try:
+                result = self._build_grid_picture(snapshot)
+            except Exception:
+                logger.exception("Map picture could not be built")
+                result = (b"", None)
+            relay.done.emit((generation, result, started))
+
+        threading.Thread(target=build, name="sat-map-picture", daemon=True).start()
+
+    def _on_background_picture(self, payload):
+        """Main thread: show the finished picture if it is still the newest, then build the next."""
+        generation, (png, bounds), started = payload
+        self._picture_busy = False
+        if generation == getattr(self, "_picture_generation", generation):
+            try:
+                if not png and self._axes_frame_grid():
+                    png, bounds = self._terrain_png()
+                self._deliver_map_picture(generation, png, bounds, started)
+            except Exception:
+                traceback.print_exc()
+        self._run_next_picture()
 
     @staticmethod
     def _png_data_url(png):
@@ -1182,41 +1265,50 @@ class PlottingMixin:
             and -90.5 <= north <= 90.5
         )
 
+    _GRID_PICTURE_LAYERS = (
+        "topography_hillshade_plot",
+        "topography_image_plot",
+        "geotiff_hillshade_plot",
+        "geotiff_image_plot",
+        "depth_mode_image_plot",
+        "slope_overlay_image_plot",
+        "depth_overlay_image_plot",
+        "backscatter_slope_areas_overlay_plot",
+        "backscatter_raster_plot",
+    )
+
     def _grid_raster_png(self):
         """Color the loaded elevation grid itself into one PNG at its own extent.
 
         Returns (png bytes, (west, south, east, north)), or (b"", None).
         """
-        import io
+        snapshot = self._grid_picture_snapshot()
+        if snapshot is None:
+            return b"", None
+        return self._build_grid_picture(snapshot)
 
-        from PIL import Image
+    def _grid_picture_snapshot(self):
+        """Main thread: what the grid picture needs, read from the map layers.
 
-        names = (
-            "topography_hillshade_plot",
-            "topography_image_plot",
-            "geotiff_hillshade_plot",
-            "geotiff_image_plot",
-            "depth_mode_image_plot",
-            "slope_overlay_image_plot",
-            "depth_overlay_image_plot",
-            "backscatter_slope_areas_overlay_plot",
-            "backscatter_raster_plot",
-        )
+        The layer grids are only ever replaced, never changed in place, so the
+        build thread can use them while the main thread carries on. Color
+        scales are copied so a later change does not reach a build under way.
+        """
         layers = []
-        for name in names:
+        for name in self._GRID_PICTURE_LAYERS:
             image = getattr(self, name, None)
             if image is None:
                 continue
-            rgba = self._axes_image_rgba(image)
-            if rgba is None:
+            parts = self._image_parts(image)
+            if parts is None:
                 continue
             try:
                 left, right, bottom, top = (float(v) for v in image.get_extent())
             except (TypeError, ValueError):
                 continue
-            layers.append((rgba, (left, right, bottom, top)))
+            layers.append((parts, (left, right, bottom, top)))
         if not layers:
-            return b"", None
+            return None
         target = layers[0][1]
         bathy = getattr(self, "geotiff_extent", None)
         if bathy is not None:
@@ -1224,28 +1316,48 @@ class PlottingMixin:
                 target = (float(bathy[0]), float(bathy[1]), float(bathy[2]), float(bathy[3]))
             except (TypeError, ValueError):
                 target = layers[0][1]
+        return {"layers": layers, "target": target, "limit": self._map_picture_limit()}
+
+    @classmethod
+    def _build_grid_picture(cls, snapshot):
+        """Any thread: color, combine and save the snapshot's layers as one PNG.
+
+        Returns (png bytes, (west, south, east, north)), or (b"", None).
+        """
+        import io
+
+        from PIL import Image
+
+        layers = []
+        for parts, extent in snapshot["layers"]:
+            rgba = cls._rgba_from_parts(*parts)
+            if rgba is not None:
+                layers.append((rgba, extent))
+        if not layers:
+            return b"", None
+        target = snapshot["target"]
         # Land and depths are reduced separately, so their pictures can differ by
         # a pixel. Resample every layer onto one canvas instead of dropping a mismatch.
         src_h = max(rgba.shape[0] for rgba, _extent in layers)
         src_w = max(rgba.shape[1] for rgba, _extent in layers)
-        dst_h, dst_w = self._display_raster_shape(src_h, src_w, self._map_picture_limit())
+        dst_h, dst_w = cls._display_raster_shape(src_h, src_w, snapshot["limit"])
         base = None
         for rgba, extent in layers:
-            placed = self._resample_rgba_onto(rgba, extent, target, (dst_h, dst_w))
+            placed = cls._resample_rgba_onto(rgba, extent, target, (dst_h, dst_w))
             if placed is None or not np.any(placed[..., 3] > 0):
                 continue
-            base = placed if base is None else self._composite_rgba(base, placed)
+            base = placed if base is None else cls._composite_rgba(base, placed)
         if base is None or not np.any(base[..., 3] > 0):
+            return b"", None
+        west, east = sorted((target[0], target[1]))
+        south, north = sorted((target[2], target[3]))
+        if not cls._is_geographic_box(west, south, east, north):
             return b"", None
         picture = Image.fromarray((np.clip(base, 0.0, 1.0) * 255).astype(np.uint8), mode="RGBA")
         buffer = io.BytesIO()
         # Light compression: the picture stays on this computer, and saving is
         # several times faster than the default level.
         picture.save(buffer, format="PNG", compress_level=1)
-        west, east = sorted((target[0], target[1]))
-        south, north = sorted((target[2], target[3]))
-        if not self._is_geographic_box(west, south, east, north):
-            return b"", None
         return buffer.getvalue(), (west, south, east, north)
 
     def _map_picture_limit(self):
@@ -1325,12 +1437,36 @@ class PlottingMixin:
         canvas[paste_r:paste_r + out_h, paste_c:paste_c + out_w] = resized
         return canvas
 
-    @staticmethod
-    def _axes_image_rgba(image):
+    @classmethod
+    def _axes_image_rgba(cls, image):
         """RGBA copy of one matplotlib image, with empty cells transparent."""
+        parts = cls._image_parts(image)
+        if parts is None:
+            return None
+        return cls._rgba_from_parts(*parts)
+
+    @staticmethod
+    def _image_parts(image):
+        """(data, cmap, norm, alpha) of a matplotlib image, with the norm copied."""
         data = image.get_array()
         if data is None:
             return None
+        norm = image.norm
+        try:
+            norm = copy.copy(norm)
+            # A copied norm still tells the original image when it changes.
+            # Give it its own callbacks, so the build thread never reaches the map.
+            if hasattr(norm, "callbacks"):
+                from matplotlib import cbook
+
+                norm.callbacks = cbook.CallbackRegistry(signals=["changed"])
+        except Exception:
+            logger.debug("Error ignored", exc_info=True)
+        return data, image.cmap, norm, image.get_alpha()
+
+    @staticmethod
+    def _rgba_from_parts(data, cmap, norm, alpha):
+        """RGBA (0-1, float32) for image parts, with empty cells transparent."""
         arr = np.ma.asarray(data)
         if arr.size == 0:
             return None
@@ -1345,12 +1481,11 @@ class PlottingMixin:
                 rgba[mask[..., 0], 3] = 0.0
         else:
             sample = np.array(np.ma.filled(arr.astype(float), np.nan), dtype=float)
-            rgba = np.asarray(image.cmap(image.norm(sample)), dtype=np.float32)
+            rgba = np.asarray(cmap(norm(sample)), dtype=np.float32)
             missing = ~np.isfinite(sample)
             if np.ma.is_masked(arr):
                 missing = missing | np.ma.getmaskarray(arr)
             rgba[missing, 3] = 0.0
-        alpha = image.get_alpha()
         if isinstance(alpha, (int, float)):
             rgba[..., 3] *= np.float32(alpha)
         return np.clip(rgba, 0.0, 1.0, out=rgba)

@@ -633,6 +633,7 @@
     var bathyBusy = 0;    // number of the download in progress; 0 when none
     var bathyCount = 0;
     var bathyNext = null;
+    var bathyWaiting = null;  // newest setBathymetry call made before the map was ready
 
     // Tell Python how long a picture took: from Python sending the call
     // (sentAt, ms since 1970) to the call arriving, the picture loading, and
@@ -742,7 +743,23 @@
         }
         hideStartup();
       }
-      whenMapReady(apply);
+      if (mapReady) {
+        apply();
+        return;
+      }
+      // Before the map is ready only the newest picture matters: Python keeps
+      // just the last few, so an older one may be gone by the time it loads.
+      var waiting = !bathyWaiting;
+      bathyWaiting = apply;
+      if (waiting) {
+        map.once("load", function () {
+          var latest = bathyWaiting;
+          bathyWaiting = null;
+          if (latest) {
+            latest();
+          }
+        });
+      }
     };
 
     function pickHandleAt(point) {
