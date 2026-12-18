@@ -213,8 +213,8 @@ If **shapely** or **fiona** is missing, or a geospatial library fails to load, t
 
 ## Recent changes
 
+- **v2026.58**: Exported map PNGs have a white page around the map, its labels and titles; before, the margins could be see-through. The exported map now fills the page: the view is widened (never cut) to the shape of the page, with the bathymetry read again for the wider area when needed, and the elevation or slope scale sits near the bottom or right edge of the page. With imagery or NOAA charts shown, the exported map is no longer drawn too short.
 - **v2026.57**: Zoomed views of projected bathymetry GeoTIFFs (for example UTM or Web Mercator) are now reprojected to latitude and longitude, as the first full view already was. Before, the zoomed grid was stretched onto a latitude/longitude box, which could put seafloor features tens to hundreds of meters from where they really are, most of all away from the middle of a UTM zone. The area read is now found by tracing the view's edges into the grid's projection, so curved edges are covered. `~/.sat_planner.log` records how long each zoomed grid took to load.
-- **v2026.56**: The bathymetry picture is built on a background thread, so the window keeps responding after a zoom; the previous picture stays on the map until the new one is ready, and a picture that is out of date by then is dropped. The picture now reaches the map as a PNG served by the map's local web server instead of as text inside a script, so it arrives at once and loads a little faster. Before the map has finished starting, only the newest picture is loaded. `~/.sat_planner.log` records how long each picture took to build and to load and draw on the map.
 
 Earlier versions are listed in the [Changelog](CHANGELOG.md).
 
