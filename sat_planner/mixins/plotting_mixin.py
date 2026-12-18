@@ -1566,6 +1566,7 @@ class PlottingMixin:
         axis_was_on = ax.axison
         face = ax.get_facecolor()
         fig_face = fig.get_facecolor()
+        fig_alpha = fig.patch.get_alpha()
         ax.set_axis_off()
         ax.set_facecolor((0, 0, 0, 0))
         fig.patch.set_alpha(0)
@@ -1601,6 +1602,9 @@ class PlottingMixin:
             return b"", None
         finally:
             ax.set_facecolor(face)
+            # Put the alpha back first: a patch alpha overrides the alpha of
+            # any face colour, so a left-over 0 made exported map PNGs see-through.
+            fig.patch.set_alpha(fig_alpha)
             fig.patch.set_facecolor(fig_face)
             if axis_was_on:
                 ax.set_axis_on()

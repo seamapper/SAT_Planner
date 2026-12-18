@@ -616,19 +616,29 @@ def save_export_png(
     save_kwargs = _figure_save_kwargs(dpi=dpi, bbox_inches=bbox_inches, facecolor=facecolor)
     high_path = path if save_high else None
     low_path = low_resolution_png_path(path) if save_low else None
-    if save_high:
-        fig.savefig(path, **save_kwargs)
-    if save_low:
-        if low_match_figure or not (save_high and os.path.isfile(path)):
-            low_kwargs = dict(save_kwargs)
-            low_kwargs["dpi"] = low_dpi
-            fig.savefig(low_path, **low_kwargs)
-        else:
-            written = _write_low_resolution_png_from_file(path, low_max_dimension_px=low_max_dimension_px)
-            if written is None:
+    # A figure background alpha would override the page colour, leaving the
+    # margins around the map and its labels see-through.
+    patch = getattr(fig, "patch", None)
+    patch_alpha = patch.get_alpha() if patch is not None and facecolor is not None else None
+    if patch_alpha is not None:
+        patch.set_alpha(None)
+    try:
+        if save_high:
+            fig.savefig(path, **save_kwargs)
+        if save_low:
+            if low_match_figure or not (save_high and os.path.isfile(path)):
                 low_kwargs = dict(save_kwargs)
                 low_kwargs["dpi"] = low_dpi
                 fig.savefig(low_path, **low_kwargs)
+            else:
+                written = _write_low_resolution_png_from_file(path, low_max_dimension_px=low_max_dimension_px)
+                if written is None:
+                    low_kwargs = dict(save_kwargs)
+                    low_kwargs["dpi"] = low_dpi
+                    fig.savefig(low_path, **low_kwargs)
+    finally:
+        if patch_alpha is not None:
+            patch.set_alpha(patch_alpha)
     return high_path, low_path
 
 
