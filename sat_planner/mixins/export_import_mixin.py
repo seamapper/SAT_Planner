@@ -954,6 +954,150 @@ class ExportImportMixin:
             self._setting_limits_programmatically = False
         return previous
 
+    def _export_window_filling_page(self):
+        """Lon/lat window, around the current one, that fills the export map box.
+
+        The map box is the space the page layout gives the map. The current
+        window is widened in longitude or latitude, never cut, so the map
+        fills that box instead of leaving white bands around it.
+        Returns (xlim, ylim), or None when the window already fills it.
+        """
+        ax = getattr(self, "ax", None)
+        figure = getattr(self, "figure", None)
+        if ax is None or figure is None:
+            return None
+        try:
+            box = ax.get_position(original=True)
+            fig_w, fig_h = (float(v) for v in figure.get_size_inches())
+            x0, x1 = (float(v) for v in ax.get_xlim())
+            y0, y1 = (float(v) for v in ax.get_ylim())
+        except (TypeError, ValueError):
+            return None
+        box_w = box.width * fig_w
+        box_h = box.height * fig_h
+        lon_span = abs(x1 - x0)
+        lat_span = abs(y1 - y0)
+        if min(box_w, box_h, lon_span, lat_span) <= 0:
+            return None
+        aspect = self._geographic_export_aspect()
+        box_ratio = box_w / box_h
+        ratio = lon_span / (lat_span * aspect)
+        if abs(ratio / box_ratio - 1.0) < 0.01:
+            return None
+        cx, cy = (x0 + x1) / 2.0, (y0 + y1) / 2.0
+        if ratio > box_ratio:
+            lat_span = lon_span / (box_ratio * aspect)
+        else:
+            lon_span = box_ratio * aspect * lat_span
+        south = max(-89.0, cy - lat_span / 2.0)
+        north = min(89.0, cy + lat_span / 2.0)
+        return (cx - lon_span / 2.0, cx + lon_span / 2.0), (south, north)
+
+    def _export_grid_covers(self, xlim, ylim):
+        """True when the bathymetry grid in memory covers the window (or none is shown)."""
+        if getattr(self, "geotiff_dataset_original", None) is None:
+            return True
+        if not getattr(self, "dynamic_resolution_enabled", True):
+            return True
+        extent = getattr(self, "geotiff_extent", None)
+        if extent is None:
+            return True
+        left, right, bottom, top = (float(v) for v in extent)
+        # Nothing to read past the file's own edges.
+        full = getattr(self, "geotiff_original_extent", None)
+        if full is not None:
+            f_left, f_right, f_bottom, f_top = (float(v) for v in full)
+            xlim = (max(min(xlim), f_left), min(max(xlim), f_right))
+            ylim = (max(min(ylim), f_bottom), min(max(ylim), f_top))
+        tol_x = abs(xlim[1] - xlim[0]) * 1e-3
+        tol_y = abs(ylim[1] - ylim[0]) * 1e-3
+        return (
+            min(xlim) >= left - tol_x and max(xlim) <= right + tol_x
+            and min(ylim) >= bottom - tol_y and max(ylim) <= top + tol_y
+        )
+
+    def _redraw_map_for_export_window(self, xlim, ylim):
+        """Load the bathymetry for a wider export window and redraw the map figure."""
+        logger.debug("Export map: reading the bathymetry for %s %s", xlim, ylim)
+        self._setting_limits_programmatically = True
+        try:
+            self.ax.set_aspect("auto")
+            self.ax.set_xlim(xlim)
+            self.ax.set_ylim(ylim)
+        finally:
+            self._setting_limits_programmatically = False
+        try:
+            self._load_geotiff_at_resolution()
+        except Exception:
+            logger.debug("Error ignored", exc_info=True)
+        self._last_user_xlim, self._last_user_ylim = tuple(xlim), tuple(ylim)
+        self._maplibre_terrain_only = True
+        try:
+            self._plot_survey_plan(preserve_view_limits=True)
+        finally:
+            self._maplibre_terrain_only = False
+
+    def _lay_out_export_map_page(self, orientation=None):
+        """Margins, map scale and map shape for the export page.
+
+        Returns (previous aspect state, whether the scale was moved, scale orientation).
+        """
+        moved_colorbar = False
+        # A small inset so the latitude labels and colorbar stay on the page.
+        self.figure.subplots_adjust(left=0.12, right=0.955, bottom=0.085, top=0.95)
+        if orientation is None:
+            orientation = "vertical"
+            if hasattr(self, "_preferred_export_colorbar_orientation"):
+                orientation = self._preferred_export_colorbar_orientation()
+        if hasattr(self, "_relocate_export_colorbar") and self._relocate_export_colorbar(orientation):
+            moved_colorbar = True
+        previous_aspect = self._apply_export_map_aspect()
+        self._give_export_scale_space_to_map()
+        return previous_aspect, moved_colorbar, orientation
+
+    # Space left between the map scale's labels and the edge of the page.
+    EXPORT_PAGE_EDGE_MARGIN = 0.025
+
+    def _give_export_scale_space_to_map(self):
+        """Grow the map box into the space the layout kept for the scale but did not use.
+
+        The scale is placed with a fixed share of the page; its bar and labels
+        need less. The map box and the scale move together toward that edge,
+        keeping the gap between them, so the scale's label ends just inside
+        the page.
+        """
+        colorbar = self._active_map_colorbar() if hasattr(self, "_active_map_colorbar") else None
+        figure = getattr(self, "figure", None)
+        ax = getattr(self, "ax", None)
+        if colorbar is None or getattr(colorbar, "ax", None) is None or figure is None or ax is None:
+            return
+        try:
+            figure.canvas.draw()
+            renderer = figure.canvas.get_renderer()
+            scale = colorbar.ax.get_tightbbox(renderer).transformed(figure.transFigure.inverted())
+        except Exception:
+            logger.debug("Error ignored", exc_info=True)
+            return
+        map_box = ax.get_position(original=True)
+        scale_box = colorbar.ax.get_position()
+        edge = self.EXPORT_PAGE_EDGE_MARGIN
+        if getattr(colorbar, "orientation", "vertical") == "horizontal":
+            slack = scale.y0 - edge
+            if slack <= 0.002:
+                return
+            ax.set_position([map_box.x0, map_box.y0 - slack, map_box.width, map_box.height + slack])
+            colorbar.ax.set_position(
+                [scale_box.x0, scale_box.y0 - slack, scale_box.width, scale_box.height]
+            )
+        else:
+            slack = (1.0 - edge) - scale.x1
+            if slack <= 0.002:
+                return
+            ax.set_position([map_box.x0, map_box.y0, map_box.width + slack, map_box.height])
+            colorbar.ax.set_position(
+                [scale_box.x0 + slack, scale_box.y0, scale_box.width, scale_box.height]
+            )
+
     def _restore_export_map_aspect(self, previous):
         ax = getattr(self, "ax", None)
         if ax is None or not previous:
@@ -991,20 +1135,46 @@ class ExportImportMixin:
             save_low = self._export_type_enabled("map_png_low")
             # Both files are the same map page. The low-resolution file is that page at a lower dpi.
             if save_high or save_low:
-                # A small inset so the latitude labels and colorbar stay on the page.
                 params = self.figure.subplotpars
                 previous_subplot = (params.left, params.bottom, params.right, params.top)
-                self.figure.subplots_adjust(left=0.12, right=0.955, bottom=0.085, top=0.95)
-                orientation = "vertical"
-                if hasattr(self, "_preferred_export_colorbar_orientation"):
-                    orientation = self._preferred_export_colorbar_orientation()
-                if hasattr(self, "_relocate_export_colorbar") and self._relocate_export_colorbar(orientation):
-                    moved_colorbar = True
-                previous_aspect = self._apply_export_map_aspect()
-                if hasattr(self, "_keep_export_colorbar_clear_of_xlabels"):
-                    self._keep_export_colorbar_clear_of_xlabels()
+                previous_aspect, moved_colorbar, orientation = self._lay_out_export_map_page()
+                # Widen the view so the map fills its box on the page.
+                wider = self._export_window_filling_page()
+                if wider is not None:
+                    xlim, ylim = wider
+                    if not self._export_grid_covers(xlim, ylim):
+                        previous_user_view = (
+                            getattr(self, "_last_user_xlim", None),
+                            getattr(self, "_last_user_ylim", None),
+                        )
+                        self._redraw_map_for_export_window(xlim, ylim)
+                        self._last_user_xlim, self._last_user_ylim = previous_user_view
+                        # The redraw made a new figure layout: lay out the page again,
+                        # keeping the aspect state from before the export to restore.
+                        # The same scale side, so the map box keeps its shape.
+                        _aspect, moved_colorbar, _side = self._lay_out_export_map_page(orientation)
+                    self._setting_limits_programmatically = True
+                    try:
+                        self.ax.set_xlim(xlim)
+                        self.ax.set_ylim(ylim)
+                    finally:
+                        self._setting_limits_programmatically = False
                 if hasattr(self, "_draw_export_web_layers"):
                     self._draw_export_web_layers()
+                    # imshow of the imagery and charts sets the map's shape back to
+                    # square degrees, which made the map shorter than its box.
+                    self._setting_limits_programmatically = True
+                    try:
+                        self.ax.set_aspect(self._geographic_export_aspect(), adjustable="box")
+                    finally:
+                        self._setting_limits_programmatically = False
+                if hasattr(self, "_keep_export_colorbar_clear_of_xlabels"):
+                    self._keep_export_colorbar_clear_of_xlabels()
+                logger.debug(
+                    "Export map: %s scale, map box %s, view %s %s",
+                    orientation, self.ax.get_position(original=True).bounds,
+                    self.ax.get_xlim(), self.ax.get_ylim(),
+                )
             return export_utils.save_export_png(
                 self.figure,
                 path,
